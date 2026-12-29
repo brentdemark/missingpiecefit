@@ -131,7 +131,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
   <section class="step off" id="s3">
     <h2><span class="n">3</span>Tap the four dots</h2>
     <div class="body">
-      <p>Tap dot <b id="nextDot">1</b>. Go in order 1, 2, 3, 4 as printed on the card. Each tap snaps to the centre of the nearest dot.</p>
+      <p>Tap dot <b id="nextDot">1</b>. Go in order 1, 2, 3, 4 as printed on the card. Each tap snaps to the center of the nearest dot.</p>
       <canvas class="view" id="cv3"></canvas>
       <div class="thumbs" id="thumbs"></div>
       <div class="btns"><button class="btn" id="undoDot">Undo last dot</button></div>
@@ -149,10 +149,10 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <p style="margin-top:14px">Close-up: <b style="color:#c99a00">yellow</b> is the piece you'll make, dashed white is the hole as detected.</p>
         <canvas class="view" id="cv4d"></canvas>
         <div class="facts" id="dims"></div>
-        <div class="ctl"><label for="tol">Colour match <output id="tolO"></output></label><input type="range" id="tol" min="12" max="90" step="1" value="40"></div>
+        <div class="ctl"><label for="tol">Color match <output id="tolO"></output></label><input type="range" id="tol" min="12" max="90" step="1" value="40"></div>
         <div class="ctl"><label for="clean">Seam cleanup <output id="cleanO"></output></label><input type="range" id="clean" min="0" max="1.5" step="0.05" value="0.6"></div>
         <div class="ctl"><label for="gap">Fit gap per side <output id="gapO"></output></label><input type="range" id="gap" min="0" max="0.5" step="0.01" value="0.15"></div>
-        <p class="hint">If the outline leaks into the cracks between pieces, raise seam cleanup or lower colour match. Raise the fit gap if the piece comes out too tight.</p>
+        <p class="hint">If the outline leaks into the cracks between pieces, raise seam cleanup or lower color match. Raise the fit gap if the piece comes out too tight.</p>
       </div>
     </div>
   </section>
@@ -169,7 +169,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <p>Texture fill copies small patches from the pieces around the hole, so the grain and detail look sharp. It invents the detail, so it suits busy areas like leaves, water, sky or fabric, not faces or lettering.</p>
       </div>
       <div id="autoBox" hidden>
-        <p>Smooth fill blends the colours around the hole into a soft gradient. Good for plain areas, but blurry anywhere with detail.</p>
+        <p>Smooth fill blends the colors around the hole into a soft gradient. Good for plain areas, but blurry anywhere with detail.</p>
       </div>
       <div id="boxBox" hidden>
         <p>Upload a photo or scan of the box picture. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
@@ -214,22 +214,38 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
     </div>
   </section>
   <section class="step" id="s7">
-    <h2><span class="n">7</span>Print colour</h2>
+    <h2><span class="n">7</span>Fix the color</h2>
     <div class="body">
-      <p>Home printers usually print dark colours lighter and duller than they look on screen, especially on matte paper. If a test sticker looks washed out next to the puzzle, darken it here and print again. These settings apply to every sticker you download and are remembered on this phone.</p>
-      <div class="ctl"><label for="cBri">Brightness <output id="cBriO"></output></label><input type="range" id="cBri" min="-60" max="40" step="1" value="0"></div>
-      <div class="ctl"><label for="cCon">Contrast <output id="cConO"></output></label><input type="range" id="cCon" min="-30" max="60" step="1" value="0"></div>
-      <div class="ctl"><label for="cSat">Colour strength <output id="cSatO"></output></label><input type="range" id="cSat" min="-50" max="100" step="1" value="0"></div>
-      <div class="ctl"><label for="cWarm">Warmth <output id="cWarmO"></output></label><input type="range" id="cWarm" min="-30" max="30" step="1" value="0"></div>
-      <div class="btns"><button class="btn" id="cReset">Reset colours</button></div>
-      <div class="row" id="cPrev" hidden>
-        <div><p class="hint">As photographed</p><canvas class="view" id="cvA" style="cursor:default"></canvas></div>
-        <div><p class="hint">Adjusted for printing</p><canvas class="view" id="cvBb" style="cursor:default"></canvas></div>
+      <p>Home printers often print colors lighter or duller than they look on screen. If a printed sticker doesn't match the puzzle, the app can measure how your printer shifts colors and correct for it.</p>
+      <ol class="tips">
+        <li>Put the printed piece in the puzzle and take a photo in good light (flash is fine). You don't need the scale card.</li>
+        <li>Tap a spot on your printed piece, then tap the real puzzle right next to it, where the picture should be the same color. Do this for 2 to 4 spots, ideally a dark one and a light one.</li>
+        <li>Save the corrected sticker and print it again. The correction is remembered and used for your future stickers on this phone.</li>
+      </ol>
+      <div class="btns"><span class="btn main file">Photo of printed piece in puzzle<input id="fixIn" type="file" accept="image/*" capture="environment"></span></div>
+      <div id="fixArea" hidden>
+        <p id="fixTip" style="margin:6px 0"></p>
+        <canvas class="view" id="cvF"></canvas>
+        <div class="btns"><button class="btn" id="fixUndo">Undo last tap</button><button class="btn" id="fixClear">Start over</button></div>
       </div>
-      <h3 style="margin:18px 0 6px;font-size:18px">Fix a sticker you already made</h3>
-      <p>Load a sticker PNG you downloaded earlier. It keeps its exact shape and size; only the colours change.</p>
-      <div class="btns"><span class="btn file">Load sticker PNG<input id="oldIn" type="file" accept="image/png"></span><button class="btn main" id="oldSave" disabled>Save adjusted sticker (PNG)</button></div>
+      <p class="hint" id="fixSrc"></p>
+      <div class="btns"><span class="btn file">Load the sticker PNG you printed<input id="oldIn" type="file" accept="image/png"></span></div>
+      <div class="row" id="cPrev" hidden>
+        <div><p class="hint">As printed</p><canvas class="view" id="cvA" style="cursor:default"></canvas></div>
+        <div><p class="hint">Corrected</p><canvas class="view" id="cvBb" style="cursor:default"></canvas></div>
+      </div>
+      <div class="btns"><button class="btn main" id="fixSave" disabled>Save corrected sticker (PNG)</button></div>
       <p class="msg" id="m7"></p>
+      <p class="hint"><span id="profTxt"></span> <button class="btn" id="profOff" style="min-height:36px;padding:4px 12px;margin-left:6px" hidden>Turn off</button></p>
+      <details style="margin-top:10px">
+        <summary style="cursor:pointer;font-weight:500;min-height:32px">Adjust by hand</summary>
+        <p class="hint" style="margin-top:8px">Applied on top of the printer correction to every sticker you download.</p>
+        <div class="ctl"><label for="cBri">Brightness <output id="cBriO"></output></label><input type="range" id="cBri" min="-60" max="40" step="1" value="0"></div>
+        <div class="ctl"><label for="cCon">Contrast <output id="cConO"></output></label><input type="range" id="cCon" min="-30" max="60" step="1" value="0"></div>
+        <div class="ctl"><label for="cSat">Color strength <output id="cSatO"></output></label><input type="range" id="cSat" min="-50" max="100" step="1" value="0"></div>
+        <div class="ctl"><label for="cWarm">Warmth <output id="cWarmO"></output></label><input type="range" id="cWarm" min="-30" max="30" step="1" value="0"></div>
+        <div class="btns"><button class="btn" id="cReset">Reset</button></div>
+      </details>
     </div>
   </section>
 
@@ -245,6 +261,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
       </ol>
       <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
       <p class="msg" id="m8"></p>
+      <p class="hint">If a sticker I made doesn’t match your puzzle, email a photo of the piece in the puzzle and I’ll print a corrected one.</p>
       <p class="hint">Please only send pieces from puzzles you own. When yours arrives, a photo of it in the puzzle would be hugely appreciated: it helps me improve the app.</p>
     </div>
   </section>
@@ -336,7 +353,7 @@ function cardPdf(){
   c+=pText(L,ry-34,11,'Or check with an inch ruler: this line must measure exactly 4 inches.',true);
   c+=rulerIn(L,ry-60,4);
   c+=pText(L,ry-86,9,'If either line is off, print again with scaling set to 100% / Actual size (not Fit to page).',false);
-  c+=pText(L,ry-100,9,'Dot centres are 70 mm (about 2 3/4 in) apart. Cut along the dashed line. Keep the card flat and clean.',false);
+  c+=pText(L,ry-100,9,'Dot centers are 70 mm (about 2 3/4 in) apart. Cut along the dashed line. Keep the card flat and clean.',false);
   return makePdf(W,H,c,null);
 }
 $('#cardBtn').addEventListener('click',()=>save('scale-card.pdf',cardPdf()));
@@ -344,7 +361,7 @@ function setScale(f,quiet){S.pscale=f;try{localStorage.setItem('mp-pscale',Strin
   if(!quiet)msg('#m1',f===1?'Using true size.':`Your printer prints at ${(f*100).toFixed(1)}%. The app will correct for it.`);
   if(S.dots.length===4&&S.photo){resetAfter(3);finishDots()}}
 function readScale(){const v=parseFloat($('#meas').value),u=+$('#unit').value;if(!v){setScale(1);msg('#m1','');return}const f=v/u;
-  if(f<0.85||f>1.15){msg('#m1',u===100?'That\u2019s more than 15% off. Check you measured the 100 mm line in millimetres.':'That\u2019s more than 15% off. Check you measured the 4 inch line in inches.',true);return}setScale(f)}
+  if(f<0.85||f>1.15){msg('#m1',u===100?'That\u2019s more than 15% off. Check you measured the 100 mm line in millimeters.':'That\u2019s more than 15% off. Check you measured the 4 inch line in inches.',true);return}setScale(f)}
 $('#meas').addEventListener('change',readScale);$('#unit').addEventListener('change',readScale);
 try{const f=parseFloat(localStorage.getItem('mp-pscale'));if(f&&f!==1&&f>0.85&&f<1.15){S.pscale=f;$('#meas').value=(f*100).toFixed(1);$('#fixBox').open=true;msg('#m1',`Your printer prints at ${(f*100).toFixed(1)}% (saved from last time). The app will correct for it.`)}}catch(e){}
 
@@ -497,9 +514,9 @@ function detect(){
   for(let i=0;i<w;i++){q.push(i,(h-1)*w+i)}for(let j=0;j<h;j++){q.push(j*w,j*w+w-1)}
   for(const s of q)if(notC[s]&&!outside[s]){const f=flood(notC,w,h,s);for(let i=0;i<w*h;i++)if(f[i])outside[i]=1}
   let cnt=0,bx0=w,bx1=-1,by0=h,by1=-1,edge=false;for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i;C[k]=outside[k]?0:1;if(C[k]){cnt++;if(i<bx0)bx0=i;if(i>bx1)bx1=i;if(j<by0)by0=j;if(j>by1)by1=j;if(i===0||j===0||i===w-1||j===h-1)edge=true}}
-  if(cnt<25*PXMM*PXMM)throw new Error('No hole found there. Tap the middle of the hole, or raise colour match.');
+  if(cnt<25*PXMM*PXMM)throw new Error('No hole found there. Tap the middle of the hole, or raise color match.');
   const bwMM=(bx1-bx0+1)/PXMM,bhMM=(by1-by0+1)/PXMM;
-  let warn='';if(edge||bwMM>60||bhMM>60)warn='The outline spills far past the hole. Lower colour match or raise seam cleanup.';
+  let warn='';if(edge||bwMM>60||bhMM>60)warn='The outline spills far past the hole. Lower color match or raise seam cleanup.';
   // crop + signed distance
   const gap=+gapEl.value*PXMM,pad=Math.ceil(gap)+8;const cx0=Math.max(0,bx0-pad),cy0=Math.max(0,by0-pad),cx1=Math.min(w-1,bx1+pad),cy1=Math.min(h-1,by1+pad),cw=cx1-cx0+1,ch=cy1-cy0+1;
   const Cc=new Uint8Array(cw*ch),Nc=new Uint8Array(cw*ch);for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const v=C[(cy0+j)*w+cx0+i];Cc[j*cw+i]=v;Nc[j*cw+i]=v?0:1}
@@ -683,7 +700,7 @@ function sheetPdf(){
   const bleed=1,st=stickerCanvas(bleed,'#ffffff'),url=st.c.toDataURL('image/jpeg',0.95),bin=atob(url.split(',')[1]),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
   const W=612,H=792,k=MM2PT,iw=st.c.width/DPMM,ih=st.c.height/DPMM,b=bbox(S.hole.poly);let c='';
   c+=pText(54,H-60,15,'Missing Piece Maker - sticker sheet',true);
-  c+=pText(54,H-80,10,`Piece ${b.w.toFixed(1)} x ${b.h.toFixed(1)} mm. Print on sticker paper with the same settings as your scale card. Trim on the grey line.`,false);
+  c+=pText(54,H-80,10,`Piece ${b.w.toFixed(1)} x ${b.h.toFixed(1)} mm. Print on sticker paper with the same settings as your scale card. Trim on the gray line.`,false);
   for(let n=0;n<3;n++){const L=54+n*(iw+15)*k,T=H-110;c+=`q ${(iw*k).toFixed(3)} 0 0 ${(ih*k).toFixed(3)} ${L.toFixed(3)} ${(T-ih*k).toFixed(3)} cm /Im1 Do Q\n`;
     c+='0.45 G 0.3 w '+S.hole.poly.map(([x,y],i)=>`${(L+(x-st.ox)*k).toFixed(2)} ${(T-(y-st.oy)*k).toFixed(2)} ${i?'l':'m'}`).join(' ')+' h S\n'}
   const ry=H-150-ih*k;c+=pText(54,ry+22,10,'Check: this line must measure exactly 50 mm.',true)+ruler(54,ry,50);
@@ -699,30 +716,67 @@ if(!dlP){const t=$('#dStl small');if(t)t.textContent='STL file';const u=$('#dStl
 $('#dAll').addEventListener('click',async()=>{if(!ready())return;const png=await pngBytes(stickerCanvas(0).c);
   save('missing-piece.zip',zipBytes([{name:'piece.stl',data:stlBytes()},{name:'piece-cut.svg',data:enc.encode(svgText())},{name:'piece-sticker.png',data:png},{name:'piece-sticker-sheet.pdf',data:sheetPdf()}]))});
 
-/* ---------- print colour ---------- */
+/* ---------- print color ---------- */
 const CK=['cBri','cCon','cSat','cWarm'];
 function colVals(){const v={};for(const k of CK)v[k]=+$('#'+k).value;return v}
-function colIsZero(){const v=colVals();return CK.every(k=>!v[k])}
-function colourize(cv){const v=colVals();if(colIsZero())return cv;const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data;
+let prof=null;// printer correction: per-channel out = k * in^g (0..1)
+try{const p=JSON.parse(localStorage.getItem('mp-curve')||'null');if(p&&p.k&&p.g)prof=p}catch(e){}
+function curveLUT(c){const L=[];for(let ch=0;ch<3;ch++){const t=new Uint8ClampedArray(256);for(let i=0;i<256;i++)t[i]=Math.round(255*Math.min(1,c.k[ch]*Math.pow(i/255,c.g[ch])));L.push(t)}return L}
+function applyCurve(cv,c){if(!c)return cv;const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data,L=curveLUT(c);
+  for(let k=0;k<d.length;k+=4){if(!d[k+3])continue;d[k]=L[0][d[k]];d[k+1]=L[1][d[k+1]];d[k+2]=L[2][d[k+2]]}x.putImageData(id,0,0);return cv}
+function applySliders(cv){const v=colVals();if(CK.every(k=>!v[k]))return cv;const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data;
   const g=Math.pow(2,-v.cBri/40),cf=1+v.cCon/100,sf=1+v.cSat/100,wm=v.cWarm*0.6,lut=new Float32Array(256);
   for(let i=0;i<256;i++){let t=Math.pow(i/255,g);t=(t-0.5)*cf+0.5;lut[i]=t*255}
   for(let k=0;k<d.length;k+=4){if(!d[k+3])continue;let r=lut[d[k]],gg=lut[d[k+1]],b=lut[d[k+2]];const l=.299*r+.587*gg+.114*b;r=l+(r-l)*sf+wm;gg=l+(gg-l)*sf;b=l+(b-l)*sf-wm;d[k]=r<0?0:r>255?255:r;d[k+1]=gg<0?0:gg>255?255:gg;d[k+2]=b<0?0:b>255?255:b}
   x.putImageData(id,0,0);return cv}
-let oldImg=null,oldName='sticker';
-function showCol(){const v=colVals();$('#cBriO').textContent=(v.cBri>0?'+':'')+v.cBri;$('#cConO').textContent=(v.cCon>0?'+':'')+v.cCon;$('#cSatO').textContent=(v.cSat>0?'+':'')+v.cSat;$('#cWarmO').textContent=(v.cWarm>0?'+':'')+v.cWarm}
-function colPreview(){let base=null;
-  if(oldImg)base=oldImg;else if(S.hole&&S.fill&&!(S.mode==='tex'&&!S.tex)){try{base=stickerCanvas(0,null,false).c}catch(e){base=null}}
-  $('#cPrev').hidden=!base;if(!base)return;const k=Math.min(1,700/Math.max(base.width,base.height));
-  for(const[id,adj]of[['#cvA',false],['#cvBb',true]]){const cv=$(id);cv.width=Math.round(base.width*k);cv.height=Math.round(base.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
-    const t=mk(base.width,base.height);t.getContext('2d').drawImage(base,0,0);if(adj)colourize(t);x.drawImage(t,0,0,cv.width,cv.height)}}
-let cT;for(const k of CK)$('#'+k).addEventListener('input',()=>{showCol();try{localStorage.setItem('mp-col',JSON.stringify(colVals()))}catch(e){}clearTimeout(cT);cT=setTimeout(colPreview,120)});
-$('#cReset').addEventListener('click',()=>{for(const k of CK)$('#'+k).value=0;showCol();try{localStorage.removeItem('mp-col')}catch(e){}colPreview()});
+function colourize(cv){applyCurve(cv,prof);return applySliders(cv)}
+function showProf(){$('#profTxt').textContent=prof?`Printer correction is on (measured from ${prof.n} spot${prof.n>1?'s':''}). It's applied to every sticker you download.`:'No printer correction yet.';$('#profOff').hidden=!prof}
+$('#profOff').addEventListener('click',()=>{prof=null;try{localStorage.removeItem('mp-curve')}catch(e){}showProf();colPreview()});showProf();
+function showCol(){const v=colVals();for(const k of CK)$('#'+k+'O').textContent=(v[k]>0?'+':'')+v[k]}
+let cT;for(const k of CK)$('#'+k).addEventListener('input',()=>{showCol();try{localStorage.setItem('mp-col',JSON.stringify(colVals()))}catch(e){}});
+$('#cReset').addEventListener('click',()=>{for(const k of CK)$('#'+k).value=0;showCol();try{localStorage.removeItem('mp-col')}catch(e){}});
 try{const c=JSON.parse(localStorage.getItem('mp-col')||'null');if(c)for(const k of CK)if(typeof c[k]==='number')$('#'+k).value=c[k]}catch(e){}showCol();
+
+/* measure from a photo of the printed piece sitting in the puzzle */
+let oldImg=null,oldName='sticker',fixPh=null,fixK=1,pairs=[],pend=null,meas=null;
+const cvF=$('#cvF');
+function fixBase(){if(oldImg)return oldImg;if(S.hole&&S.fill&&!(S.mode==='tex'&&!S.tex)){try{return colourize(stickerCanvas(0,null,false).c)}catch(e){}}return null}
+function showSrc(){$('#fixSrc').textContent=oldImg?`Correcting ${oldName}.png.`:(S.hole?'Correcting the sticker from step 5. If you printed a different one, load it here:':'Load the sticker PNG you printed so the app can correct it:')}
+$('#fixIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{fixPh=await loadImg(f,2400);pairs=[];pend=null;$('#fixArea').hidden=false;drawFix();fitPairs();msg('#m7','')}catch(err){msg('#m7',err.message,true)}e.target.value=''});
+function sampleAt(x,y){const P=fixPh.d,w=fixPh.w,h=fixPh.h,r=Math.max(3,Math.round(0.006*Math.max(w,h)));let s=[0,0,0],n=0;
+  for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){if(i*i+j*j>r*r)continue;const X=Math.round(x)+i,Y=Math.round(y)+j;if(X<0||Y<0||X>=w||Y>=h)continue;const k=(Y*w+X)*4;s[0]+=P[k];s[1]+=P[k+1];s[2]+=P[k+2];n++}
+  return s.map(v=>v/Math.max(1,n))}
+function drawFix(){if(!fixPh)return;fixK=Math.min(1,1200/fixPh.w);cvF.width=Math.round(fixPh.w*fixK);cvF.height=Math.round(fixPh.h*fixK);const x=cvF.getContext('2d');x.drawImage(fixPh.c,0,0,cvF.width,cvF.height);
+  const r=Math.max(9,cvF.width/55),all=pairs.map((p,i)=>[p,i]);if(pend)all.push([{pp:pend.pp},pairs.length]);
+  for(const[p,i]of all){const a=[p.pp[0]*fixK,p.pp[1]*fixK];x.lineWidth=Math.max(2,r/4);
+    if(p.tp){const b=[p.tp[0]*fixK,p.tp[1]*fixK];x.strokeStyle='#ffcc2e';x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke();x.strokeStyle='#fff';x.strokeRect(b[0]-r,b[1]-r,2*r,2*r);x.strokeStyle='#000';x.lineWidth=1;x.strokeRect(b[0]-r-2,b[1]-r-2,2*r+4,2*r+4);x.lineWidth=Math.max(2,r/4)}
+    x.strokeStyle='#ffcc2e';x.beginPath();x.arc(a[0],a[1],r,0,7);x.stroke();x.font=`700 ${r*1.4}px Rubik,sans-serif`;x.fillStyle='#ffcc2e';x.strokeStyle='#000';x.lineWidth=r/4;x.strokeText(i+1,a[0]+r*1.1,a[1]-r);x.fillText(i+1,a[0]+r*1.1,a[1]-r)}
+  const n=pairs.length+1;$('#fixTip').innerHTML=pend?`Spot ${n}: now tap the <b>real puzzle</b> right next to it, where the picture should be the same color.`:(pairs.length>=4?'That\u2019s plenty. Save the corrected sticker below, or undo to change a spot.':`Spot ${n}: tap a spot on your <b>printed piece</b>${pairs.length?' (optional: more spots in other shades help)':''}.`)}
+cvF.addEventListener('click',e=>{if(!fixPh||(pairs.length>=4&&!pend))return;const[x,y]=evPos(cvF,e);const p=[x/fixK,y/fixK];
+  if(!pend)pend={pp:p,o:sampleAt(p[0],p[1])};else{pairs.push({pp:pend.pp,o:pend.o,tp:p,t:sampleAt(p[0],p[1])});pend=null;fitPairs()}drawFix()});
+$('#fixUndo').addEventListener('click',()=>{if(pend)pend=null;else pairs.pop();drawFix();fitPairs()});
+$('#fixClear').addEventListener('click',()=>{pairs=[];pend=null;drawFix();fitPairs()});
+function fitPairs(){meas=null;if(pairs.length){const k=[],g=[];
+  for(let c=0;c<3;c++){const X=[],Y=[];for(const p of pairs){const o=Math.min(.98,Math.max(.02,p.o[c]/255)),t=Math.min(.98,Math.max(.02,p.t[c]/255));X.push(Math.log(o));Y.push(Math.log(t))}
+    let gg,kk;const n=X.length,mx=X.reduce((a,b)=>a+b)/n,my=Y.reduce((a,b)=>a+b)/n;
+    if(n===1){gg=Math.abs(mx)>0.03?my/mx:1;kk=Math.abs(mx)>0.03?1:Math.exp(my-mx)}
+    else{let sxx=0,sxy=0;for(let i=0;i<n;i++){sxx+=(X[i]-mx)**2;sxy+=(X[i]-mx)*(Y[i]-my)}if(sxx<0.01){gg=Math.abs(mx)>0.03?my/mx:1;kk=1}else{gg=sxy/sxx;kk=Math.exp(my-gg*mx)}}
+    g.push(Math.min(3,Math.max(.35,gg)));k.push(Math.min(1.8,Math.max(.4,kk)))}
+  meas={k,g,n:pairs.length}}
+  $('#fixSave').disabled=!meas||!fixBase();colPreview();
+  if(meas)msg('#m7',`Measured from ${pairs.length} spot${pairs.length>1?'s':''}. Check the corrected preview, then save it.`)}
+function colPreview(){showSrc();const base=fixBase();$('#cPrev').hidden=!base||!meas;$('#fixSave').disabled=!meas||!base;if(!base||!meas)return;const k=Math.min(1,700/Math.max(base.width,base.height));
+  for(const[id,adj]of[['#cvA',false],['#cvBb',true]]){const cv=$(id);cv.width=Math.round(base.width*k);cv.height=Math.round(base.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
+    const t=mk(base.width,base.height);t.getContext('2d').drawImage(base,0,0);if(adj)applyCurve(t,meas);x.drawImage(t,0,0,cv.width,cv.height)}}
 $('#oldIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;oldName=(f.name||'sticker.png').replace(/\.png$/i,'');const u=URL.createObjectURL(f),im=new Image();
-  im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);oldImg=c;$('#oldSave').disabled=false;msg('#m7',`Loaded ${f.name} (${im.naturalWidth}\u00d7${im.naturalHeight}).`);colPreview()};
-  im.onerror=()=>{URL.revokeObjectURL(u);msg('#m7','Could not read that file. Choose a PNG sticker from this app.',true)};im.src=u;e.target.value=''});
-$('#oldSave').addEventListener('click',async()=>{if(!oldImg)return;const c=mk(oldImg.width,oldImg.height);c.getContext('2d').drawImage(oldImg,0,0);colourize(c);save(oldName+'-adjusted.png',await pngBytes(c))});
-const _dp=drawPreview;drawPreview=function(){_dp();if(!oldImg)colPreview()};
+  im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);oldImg=c;msg('#m7',`Loaded ${f.name}.`);colPreview()};
+  im.onerror=()=>{URL.revokeObjectURL(u);msg('#m7','Could not read that file. Choose a sticker PNG from this app.',true)};im.src=u;e.target.value=''});
+$('#fixSave').addEventListener('click',async()=>{const base=fixBase();if(!base||!meas)return;const c=mk(base.width,base.height);c.getContext('2d').drawImage(base,0,0);applyCurve(c,meas);
+  // remember: new correction = measured ∘ whatever correction was already used for that print
+  const P=prof||{k:[1,1,1],g:[1,1,1]};prof={k:[0,1,2].map(i=>Math.min(2,meas.k[i]*Math.pow(P.k[i],meas.g[i]))),g:[0,1,2].map(i=>P.g[i]*meas.g[i]),n:meas.n};
+  try{localStorage.setItem('mp-curve',JSON.stringify(prof))}catch(e){}showProf();
+  await save((oldImg?oldName:'piece-sticker')+'-corrected.png',await pngBytes(c));msg('#m7','Corrected sticker saved. In Design Space, set its width to match the SVG as before.')});
+const _dp=drawPreview;drawPreview=function(){_dp();colPreview()};
 
 /* ---------- order package ---------- */
 $('#ordEmail').textContent=CONFIG.orderEmail;
@@ -736,13 +790,13 @@ $('#dOrder').addEventListener('click',async()=>{
   const b=bbox(S.hole.poly),png=await pngBytes(stickerCanvas(0,null,false).c);ordN++;
   const note=['Missing Piece Maker order',`Made: ${new Date().toLocaleString()}`,`Piece size: ${b.w.toFixed(2)} x ${b.h.toFixed(2)} mm (${(b.w/25.4).toFixed(3)} x ${(b.h/25.4).toFixed(3)} in)`,
     `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${{tex:'texture fill',auto:'smooth fill',box:'box art'}[S.mode]}`,
-    '','Sticker colours are as photographed (no print adjustment).','Files: piece-cut.svg (cut file), piece-sticker.png (sticker, 300 dpi), piece.stl (3D print)'].join('\r\n');
+    '','Sticker colors are as photographed (no print adjustment).','Files: piece-cut.svg (cut file), piece-sticker.png (sticker, 300 dpi), piece.stl (3D print)'].join('\r\n');
   const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
   await save(`missing-piece-order-${stamp}.zip`,zipBytes([{name:'order.txt',data:enc.encode(note)},{name:'piece-cut.svg',data:enc.encode(svgText())},{name:'piece-sticker.png',data:png},{name:'piece.stl',data:stlBytes()}]));
   msg('#m8',`Order package saved. Email it to ${CONFIG.orderEmail}. For another piece, tap the next hole in step 4 and download again.`)});
 if(CONFIG.supplies.length){$('#sSup').hidden=false;const ul=$('#supList');for(const it of CONFIG.supplies){const li=document.createElement('li');const a=document.createElement('a');a.textContent=it.name;if(/^https:\/\//.test(it.url)){a.href=it.url;a.rel='sponsored noopener';a.target='_blank'}li.appendChild(a);ul.appendChild(li)}$('#supNote').textContent=CONFIG.affiliateNote}
 
-window.__mp={S,colourize,textureFill,cardPdf,svgText,stlBytes,sheetPdf,zipBytes,pngBytes,stickerCanvas,runDetect,snapDot,setMode,tryAlign,drawPreview};
+window.__mp={S,colourize,get meas(){return meas},get prof(){return prof},textureFill,cardPdf,svgText,stlBytes,sheetPdf,zipBytes,pngBytes,stickerCanvas,runDetect,snapDot,setMode,tryAlign,drawPreview};
 }
 </script>
 </body>
