@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Missing Piece Maker</title>
+<meta name="description" content="Lost a puzzle piece? Photograph the gap and make a replacement: a Cricut cut file, a 3D-printable piece and a sticker of the missing picture. Free, and your photos never leave your phone.">
+<meta property="og:title" content="Missing Piece Maker">
+<meta property="og:description" content="Photograph the gap in your jigsaw puzzle and make a replacement piece with a Cricut or 3D printer.">
+<link rel="canonical" href="https://missingpiece.fit/">
+<meta name="claude:search" content="A step-by-step tool that turns a phone photo of a jigsaw puzzle gap into a replacement piece. You print a scale card, photograph the hole, tap the card's dots and the hole, then export a Cricut cut file (SVG), a 3D-printable piece (STL), and a sticker image or print sheet. Looks like a green workbench with numbered step cards.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: friendly workbench helper, plain steps, no fuss
+   IDEA: a puzzle table — green felt mat, white work cards laid on it
+   PICTURE: the live photo canvases are the picture; a small puzzle-with-gap drawing in the header
+   COLOUR and TYPE: felt green dominant, white cards, marker yellow accent; Rubik throughout
+   LAYOUT: one calm column of numbered step cards, max 760px */
+:root{color-scheme:light dark;--felt:light-dark(#1f5a42,#12372a);--felt2:light-dark(#2a6b50,#1a4636);--card:light-dark(#ffffff,#18211d);--ink:light-dark(#17201b,#e9efe9);--mute:light-dark(#5a665f,#9fb0a6);--line:light-dark(#dde4df,#2c3a33);--acc:#ffcc2e;--acc-ink:#1d1a05;--bad:light-dark(#b3261e,#ff8a80);--soft:light-dark(#f2f6f3,#1f2b25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{line-height:1.08;text-wrap:balance;margin:0}
+button,input,select{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{color:#f4f8f5;padding:28px max(5vw,16px) 8px;max-width:820px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:18px;align-items:center}
+.top h1{font-size:clamp(32px,6vw,46px);font-weight:800}
+.top p{margin:10px 0 0;color:#cfe3d8;max-width:52ch}
+.top svg{width:150px;height:auto}
+@media(max-width:600px){.top{grid-template-columns:minmax(0,1fr) 92px}.top svg{width:92px}}
+</style>
+<header class="top">
+  <div>
+    <h1>Missing Piece Maker</h1>
+    <p>Photograph the gap, and get a Cricut cut file, a 3D-printable piece and a sticker of the missing picture. Everything runs on your phone; no photos are uploaded.</p>
+  </div>
+  <svg viewBox="0 0 120 120" aria-hidden="true">
+    <defs><path id="pc" d="M0 0h14a6 6 0 1 1 12 0h14v14a6 6 0 1 0 0 12v14H26a6 6 0 1 1-12 0H0V26a6 6 0 1 0 0-12z"/></defs>
+    <g transform="translate(14 14)">
+      <use href="#pc" fill="#f3c969"/><use href="#pc" x="40" fill="#e9a94b"/><use href="#pc" y="40" fill="#e07a5f"/>
+      <use href="#pc" x="40" y="40" fill="none" stroke="#ffcc2e" stroke-width="2" stroke-dasharray="4 3"/>
+    </g>
+    <g transform="translate(70 66) rotate(14)"><use href="#pc" fill="#f2f2f2" transform="scale(.9)"/></g>
+  </svg>
+</header>
+
+<style>
+main{max-width:820px;margin:0 auto;padding:12px max(4vw,12px) 60px;display:grid;gap:16px}
+.step{background:var(--card);border-radius:14px;padding:20px clamp(16px,3vw,26px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+.step.off{opacity:.55}
+.step.off .body{display:none}
+.step h2{font-size:22px;display:flex;gap:12px;align-items:center}
+.n{flex:none;width:34px;height:34px;border-radius:50%;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-size:17px;font-weight:800}
+.step.done .n{background:var(--felt2);color:#fff}
+.body{margin-top:12px}
+.body p{margin:0 0 12px}
+.hint{color:var(--mute);font-size:14px}
+ol.tips{margin:0 0 14px;padding-left:20px}ol.tips li{margin-bottom:4px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn.main{background:var(--acc);color:var(--acc-ink);border-color:transparent;font-weight:700}
+.btn:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn[disabled]{opacity:.45;cursor:default}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:16px}
+canvas.view{display:block;width:100%;height:auto;border-radius:10px;background:var(--soft);touch-action:manipulation;cursor:crosshair}
+.msg{font-size:15px;margin:8px 0 0;min-height:1.4em}
+.msg.bad{color:var(--bad);font-weight:500}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr)}}
+.ctl{display:grid;gap:4px;margin:10px 0}
+.ctl label{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.ctl output{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
+input[type=range]{width:100%;accent-color:var(--felt2);height:32px}
+input[type=number]{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.thumbs canvas{width:100%;aspect-ratio:1;border-radius:8px;background:var(--soft)}
+.seg{display:inline-flex;border:1.5px solid var(--line);border-radius:10px;overflow:hidden;margin:4px 0 12px}
+.seg button{min-height:44px;padding:8px 16px;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--felt2);color:#fff}
+.nudge{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.nudge .btn{justify-content:center;padding:8px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px;margin:6px 0 10px;font-size:15px}
+.facts b{font-weight:700;white-space:nowrap}
+.dl{display:grid;gap:10px}
+.dl .btn{justify-content:space-between;width:100%;text-align:left}
+.dl small{color:var(--mute);font-weight:400}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+.toast.on{opacity:1}
+footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
+</style>
+<main>
+  <section class="step" id="s1">
+    <h2><span class="n">1</span>Print the scale card</h2>
+    <div class="body">
+      <p>The card tells the app exactly how big things are and straightens out a tilted photo. Print it once and reuse it.</p>
+      <div class="btns"><button class="btn main" id="cardBtn">Download scale card (PDF)</button></div>
+      <p class="hint" style="margin-bottom:6px">Print at <b>100% / Actual size</b>, then check one of the rulers on the page: the metric one must be exactly 100 mm, or the inch one exactly 4 inches. Cut out the square card.</p>
+      <details id="fixBox" style="margin-top:12px">
+        <summary style="cursor:pointer;font-weight:500;min-height:32px">Printer won't print at 100%? Enter what you measured</summary>
+        <p class="hint" style="margin-top:8px">Many phone print dialogs shrink the page slightly to fit the printer's margins. That's fine: measure one of the rulers and the app corrects for it, including on the sticker sheet it prints later.</p>
+        <div class="row">
+          <div class="ctl"><label for="meas">The ruler measured</label><input type="number" id="meas" step="0.1" inputmode="decimal" placeholder="e.g. 97"></div>
+          <div class="ctl"><label for="unit">Which ruler</label><select id="unit" style="min-height:44px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);padding:8px"><option value="100">mm (the 100 mm line)</option><option value="4">inches (the 4 inch line)</option></select></div>
+        </div>
+        <p class="msg" id="m1"></p>
+      </details>
+    </div>
+  </section>
+
+  <section class="step" id="s2">
+    <h2><span class="n">2</span>Photograph the gap</h2>
+    <div class="body">
+      <ol class="tips">
+        <li>Slide a sheet of bright, plain paper (green or blue works best) under the puzzle so it shows through the hole.</li>
+        <li>Lay the card flat on the puzzle right beside the hole. All four dots must be visible.</li>
+        <li>Turn the flash on (or use bright, even light) and shoot from straight above, close enough that the card and hole fill most of the frame. On a glossy puzzle, if the flash makes a bright glare spot, raise the phone a little or tilt it slightly.</li>
+      </ol>
+      <div class="btns">
+        <span class="btn main file">Take or choose photo<input id="photoIn" type="file" accept="image/*" capture="environment"></span>
+      </div>
+      <p class="msg" id="m2"></p>
+    </div>
+  </section>
+
+  <section class="step off" id="s3">
+    <h2><span class="n">3</span>Tap the four dots</h2>
+    <div class="body">
+      <p>Tap dot <b id="nextDot">1</b>. Go in order 1, 2, 3, 4 as printed on the card. Each tap snaps to the centre of the nearest dot.</p>
+      <canvas class="view" id="cv3"></canvas>
+      <div class="thumbs" id="thumbs"></div>
+      <div class="btns"><button class="btn" id="undoDot">Undo last dot</button></div>
+      <p class="msg" id="m3"></p>
+    </div>
+  </section>
+
+  <section class="step off" id="s4">
+    <h2><span class="n">4</span>Tap the hole</h2>
+    <div class="body">
+      <p>Here is your photo, straightened and to scale. Tap inside the hole.</p>
+      <canvas class="view" id="cv4"></canvas>
+      <p class="msg" id="m4"></p>
+      <div id="holeBox" hidden>
+        <p style="margin-top:14px">Close-up: <b style="color:#c99a00">yellow</b> is the piece you'll make, dashed white is the hole as detected.</p>
+        <canvas class="view" id="cv4d"></canvas>
+        <div class="facts" id="dims"></div>
+        <div class="ctl"><label for="tol">Colour match <output id="tolO"></output></label><input type="range" id="tol" min="12" max="90" step="1" value="40"></div>
+        <div class="ctl"><label for="clean">Seam cleanup <output id="cleanO"></output></label><input type="range" id="clean" min="0" max="1.5" step="0.05" value="0.6"></div>
+        <div class="ctl"><label for="gap">Fit gap per side <output id="gapO"></output></label><input type="range" id="gap" min="0" max="0.5" step="0.01" value="0.15"></div>
+        <p class="hint">If the outline leaks into the cracks between pieces, raise seam cleanup or lower colour match. Raise the fit gap if the piece comes out too tight.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="step off" id="s5">
+    <h2><span class="n">5</span>Picture for the sticker</h2>
+    <div class="body">
+      <div class="seg" role="group" aria-label="Picture source">
+        <button id="modeTex" aria-pressed="true">Texture fill</button>
+        <button id="modeAuto" aria-pressed="false">Smooth fill</button>
+        <button id="modeBox" aria-pressed="false">Box art</button>
+      </div>
+      <div id="texBox">
+        <p>Texture fill copies small patches from the pieces around the hole, so the grain and detail look sharp. It invents the detail, so it suits busy areas like leaves, water, sky or fabric, not faces or lettering.</p>
+      </div>
+      <div id="autoBox" hidden>
+        <p>Smooth fill blends the colours around the hole into a soft gradient. Good for plain areas, but blurry anywhere with detail.</p>
+      </div>
+      <div id="boxBox" hidden>
+        <p>Upload a photo or scan of the box picture. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
+        <div class="btns"><span class="btn file">Choose box picture<input id="boxIn" type="file" accept="image/*"></span></div>
+        <div class="row" id="pairRow" hidden>
+          <div><p class="hint" id="hp">Your puzzle: tap spot A, then B</p><canvas class="view" id="cvP"></canvas></div>
+          <div><p class="hint" id="hb">Box picture: tap spot A, then B</p><canvas class="view" id="cvB"></canvas></div>
+        </div>
+        <div id="alignBox" hidden>
+          <p style="margin-top:14px">Check the match: the box picture is laid over your puzzle. Slide to fade between them and nudge until the edges line up.</p>
+          <div class="ctl"><label for="mix">Box picture opacity <output id="mixO"></output></label><input type="range" id="mix" min="0" max="1" step="0.05" value="0.6"></div>
+          <div class="nudge">
+            <button class="btn" data-n="up" aria-label="Move up">↑</button><button class="btn" data-n="down" aria-label="Move down">↓</button><button class="btn" data-n="left" aria-label="Move left">←</button><button class="btn" data-n="right" aria-label="Move right">→</button>
+            <button class="btn" data-n="ccw" aria-label="Rotate left">⟲</button><button class="btn" data-n="cw" aria-label="Rotate right">⟳</button><button class="btn" data-n="smaller" aria-label="Smaller">−</button><button class="btn" data-n="bigger" aria-label="Bigger">+</button>
+          </div>
+        </div>
+      </div>
+      <p style="margin-top:14px">Preview: the replacement sitting in your puzzle.</p>
+      <canvas class="view" id="cv5"></canvas>
+      <p class="msg" id="m5"></p>
+    </div>
+  </section>
+
+  <section class="step off" id="s6">
+    <h2><span class="n">6</span>Make the piece</h2>
+    <div class="body">
+      <div class="row">
+        <div class="ctl"><label for="thick">Real piece thickness (mm)</label><input type="number" id="thick" min="0.5" max="6" step="0.1" value="2.0" inputmode="decimal"></div>
+        <div class="ctl"><label for="stk">Sticker thickness (mm)</label><input type="number" id="stk" min="0" max="1" step="0.05" value="0.1" inputmode="decimal"></div>
+      </div>
+      <p class="hint">Measure a real piece with calipers if you can. The 3D print is made thinner by the sticker so the finished piece sits flush.</p>
+      <div class="facts" id="dims2"></div>
+      <div class="dl">
+        <button class="btn" id="dSvg"><span>Cut file for Cricut<br><small>SVG · cut from chipboard or layered cardstock</small></span><span>SVG</span></button>
+        <button class="btn" id="dPng"><span>Sticker for Cricut Print Then Cut<br><small>PNG at 300 dpi · Design Space adds the bleed</small></span><span>PNG</span></button>
+        <button class="btn" id="dPdf"><span>Sticker sheet to print and trim by hand<br><small>PDF · three copies at true size with bleed</small></span><span>PDF</span></button>
+        <button class="btn" id="dStl"><span>3D-printable piece<br><small>STL inside a zip</small></span><span>ZIP</span></button>
+        <button class="btn main" id="dAll"><span>Everything in one zip</span><span>ZIP</span></button>
+      </div>
+      <p class="msg" id="m6"></p>
+      <p class="hint" id="dsHint"></p>
+    </div>
+  </section>
+  <section class="step" id="s7">
+    <h2><span class="n">7</span>Print colour</h2>
+    <div class="body">
+      <p>Home printers usually print dark colours lighter and duller than they look on screen, especially on matte paper. If a test sticker looks washed out next to the puzzle, darken it here and print again. These settings apply to every sticker you download and are remembered on this phone.</p>
+      <div class="ctl"><label for="cBri">Brightness <output id="cBriO"></output></label><input type="range" id="cBri" min="-60" max="40" step="1" value="0"></div>
+      <div class="ctl"><label for="cCon">Contrast <output id="cConO"></output></label><input type="range" id="cCon" min="-30" max="60" step="1" value="0"></div>
+      <div class="ctl"><label for="cSat">Colour strength <output id="cSatO"></output></label><input type="range" id="cSat" min="-50" max="100" step="1" value="0"></div>
+      <div class="ctl"><label for="cWarm">Warmth <output id="cWarmO"></output></label><input type="range" id="cWarm" min="-30" max="30" step="1" value="0"></div>
+      <div class="btns"><button class="btn" id="cReset">Reset colours</button></div>
+      <div class="row" id="cPrev" hidden>
+        <div><p class="hint">As photographed</p><canvas class="view" id="cvA" style="cursor:default"></canvas></div>
+        <div><p class="hint">Adjusted for printing</p><canvas class="view" id="cvBb" style="cursor:default"></canvas></div>
+      </div>
+      <h3 style="margin:18px 0 6px;font-size:18px">Fix a sticker you already made</h3>
+      <p>Load a sticker PNG you downloaded earlier. It keeps its exact shape and size; only the colours change.</p>
+      <div class="btns"><span class="btn file">Load sticker PNG<input id="oldIn" type="file" accept="image/png"></span><button class="btn main" id="oldSave" disabled>Save adjusted sticker (PNG)</button></div>
+      <p class="msg" id="m7"></p>
+    </div>
+  </section>
+
+  <section class="step" id="s8">
+    <h2><span class="n">8</span>No Cricut? Have it made for you</h2>
+    <div class="body">
+      <p>Making your own piece is always free. If you don't have a cutter or printer, I can make and mail it to you.</p>
+      <p id="priceLine"></p>
+      <ol class="tips">
+        <li>Finish steps 2 to 6 for each missing piece, then tap <b>Download order package</b>. It holds everything I need: the cut file, the sticker, and the piece's size.</li>
+        <li>Email the package to <b id="ordEmail"></b> with your name and mailing address. One email can hold several pieces.</li>
+        <li>I'll reply to confirm, make the piece, and mail it to you.</li>
+      </ol>
+      <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
+      <p class="msg" id="m8"></p>
+      <p class="hint">Please only send pieces from puzzles you own. When yours arrives, a photo of it in the puzzle would be hugely appreciated: it helps me improve the app.</p>
+    </div>
+  </section>
+
+  <section class="step" id="sSup" hidden>
+    <h2>Supplies I use</h2>
+    <div class="body"><ul id="supList" style="margin:0;padding-left:20px"></ul><p class="hint" id="supNote"></p></div>
+  </section>
+</main>
+<footer>Holes on the outer edge of a puzzle, or next to other missing pieces, aren't handled yet. Your photos are processed on your phone and never uploaded. <a href="privacy.html" style="color:inherit">Privacy</a></footer>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/* ---------- site settings: edit these ---------- */
+const CONFIG={
+  orderEmail:'__ORDER_EMAIL__',
+  freeLeft:true,                 // set to false once the first 10 free customers are served
+  price:'$5 per piece, plus shipping',
+  supplies:[],                   // e.g. {name:'Glossy inkjet sticker paper',url:'https://...'}
+  affiliateNote:'Some of these are affiliate links: buying through them supports the site at no extra cost to you.'
+};
+const $=s=>document.querySelector(s);
+const PXMM=10, CARD0=70, MM2PT=72/25.4, DPI=300, DPMM=DPI/25.4;
+const S={pscale:1,photo:null,pw:0,ph:0,pc:null,dots:[],H:null,rect:null,seed:null,hole:null,fill:null,tex:null,job:0,mode:'tex',box:null,pp:[],bp:[],sim:null,nud:{dx:0,dy:0,rot:0,sc:1},view3:1};
+
+/* ---------- small helpers ---------- */
+const toastEl=$('#toast');let tt;
+function toast(t){toastEl.textContent=t;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),2600)}
+function msg(id,t,bad){const e=$(id);e.textContent=t||'';e.classList.toggle('bad',!!bad)}
+function stepOn(n,on){$('#s'+n).classList.toggle('off',!on)}
+function stepDone(n,d){$('#s'+n).classList.toggle('done',!!d)}
+function mk(w,h){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return c}
+function evPos(cv,e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)/r.width*cv.width,(e.clientY-r.top)/r.height*cv.height]}
+const enc=new TextEncoder();
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function cat(parts){let n=0;for(const p of parts)n+=p.length;const o=new Uint8Array(n);let k=0;for(const p of parts){o.set(p,k);k+=p.length}return o}
+
+/* ---------- downloads ---------- */
+let dlP=null;try{if(window.claude&&typeof window.claude.use==='function')dlP=window.claude.use('downloads').catch(()=>null)}catch(e){dlP=null}
+async function save(name,data){
+  let DL=null;
+  if(dlP)DL=await Promise.race([dlP,new Promise(r=>setTimeout(()=>r(null),2500))]);
+  if(DL){try{await DL.save({filename:name,data});toast('Saved '+name)}catch(e){const c=e&&e.code;toast(c==='declined'?'Download cancelled':c==='host_unavailable'?'This app can’t save files. Open the page in a browser.':'Could not save: '+((e&&e.message)||c))}return}
+  const blob=data instanceof Blob?data:new Blob([data]);const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+}
+
+/* ---------- PDF writer ---------- */
+function pdfEsc(s){return s.replace(/[\\()]/g,m=>'\\'+m)}
+function makePdf(W,H,content,img){
+  const objs=[];
+  objs.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objs.push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 4 0 R /F2 7 0 R >>${img?' /XObject << /Im1 6 0 R >>':''} >> /Contents 5 0 R >>`);
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const cs=enc.encode(content);
+  objs.push([enc.encode(`<< /Length ${cs.length} >>\nstream\n`),cs,enc.encode('\nendstream')]);
+  if(img)objs.push([enc.encode(`<< /Type /XObject /Subtype /Image /Width ${img.w} /Height ${img.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.bytes.length} >>\nstream\n`),img.bytes,enc.encode('\nendstream')]);
+  else objs.push('<< >>');
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+  const parts=[enc.encode('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n')];let off=parts[0].length;const xs=[];
+  objs.forEach((o,i)=>{xs.push(off);const head=enc.encode(`${i+1} 0 obj\n`);const body=typeof o==='string'?[enc.encode(o)]:o;const tail=enc.encode('\nendobj\n');for(const p of [head,...body,tail]){parts.push(p);off+=p.length}});
+  let x=`xref\n0 ${objs.length+1}\n0000000000 65535 f \n`;for(const o of xs)x+=String(o).padStart(10,'0')+' 00000 n \n';
+  x+=`trailer\n<< /Size ${objs.length+1} /Root 1 0 R >>\nstartxref\n${off}\n%%EOF\n`;parts.push(enc.encode(x));
+  return cat(parts);
+}
+function pCircle(cx,cy,r){const k=0.5523*r;return `${cx+r} ${cy} m ${cx+r} ${cy+k} ${cx+k} ${cy+r} ${cx} ${cy+r} c ${cx-k} ${cy+r} ${cx-r} ${cy+k} ${cx-r} ${cy} c ${cx-r} ${cy-k} ${cx-k} ${cy-r} ${cx} ${cy-r} c ${cx+k} ${cy-r} ${cx+r} ${cy-k} ${cx+r} ${cy} c f\n`}
+function pText(x,y,size,t,bold){return `BT /${bold?'F2':'F1'} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td (${pdfEsc(t)}) Tj ET\n`}
+function rulerIn(x0,y0,inches){let s=`0 g 0.8 w ${x0} ${y0} m ${x0+inches*72} ${y0} l S\n`;for(let i=0;i<=inches*16;i++){const h=i%16===0?4:i%8===0?3.2:i%4===0?2.4:i%2===0?1.8:1.2;const x=x0+i*72/16;s+=`0.35 w ${x.toFixed(2)} ${y0} m ${x.toFixed(2)} ${(y0+h*MM2PT).toFixed(2)} l S\n`;if(i%16===0)s+=pText(x-2.5,y0-9,7,String(i/16)+(i?'"':''),false)}return s}
+function ruler(x0,y0,mm){let s=`0 g 0.8 w ${x0} ${y0} m ${x0+mm*MM2PT} ${y0} l S\n`;for(let i=0;i<=mm;i++){const h=i%10===0?4:i%5===0?2.8:1.6;const x=x0+i*MM2PT;s+=`0.35 w ${x.toFixed(2)} ${y0} m ${x.toFixed(2)} ${(y0+h*MM2PT).toFixed(2)} l S\n`}return s}
+
+function cardPdf(){
+  const W=612,H=792,k=MM2PT,cw=90,inset=10;
+  const L=(W-cw*k)/2,T=H-60;// card top-left in pt
+  const P=(x,y)=>[L+x*k,T-y*k];
+  let c='';
+  c+=pText(L,T+26,15,'Missing Piece Maker - scale card',true);
+  c+=`0.6 G 0.6 w [4 3] 0 d ${L} ${T-cw*k} ${cw*k} ${cw*k} re S [] 0 d 0 G\n`;
+  const CARD=CARD0,dots=[[inset,inset],[inset+CARD,inset],[inset+CARD,inset+CARD],[inset,inset+CARD]];
+  c+='0 g\n';dots.forEach(([x,y])=>{const[px,py]=P(x,y);c+=pCircle(px,py,3*k)});
+  const lab=[[inset+7,inset+8],[inset+CARD0-9,inset+8],[inset+CARD0-9,inset+CARD0-5],[inset+7,inset+CARD0-5]];
+  lab.forEach(([x,y],i)=>{const[px,py]=P(x,y);c+=pText(px,py,12,String(i+1),true)});
+  let [cx,cy]=P(cw/2,cw/2);
+  c+=pText(cx-62,cy+10,10,'Lay flat on the puzzle,',false)+pText(cx-62,cy-3,10,'right next to the hole.',false)+pText(cx-62,cy-16,10,'Dots 1 to 4 go clockwise.',false);
+  const ry=T-cw*k-70;
+  c+=pText(L,ry+26,11,'Check: this line must measure exactly 100 mm.',true);
+  c+=ruler(L,ry,100);for(let i=0;i<=10;i++)c+=pText(L+i*10*MM2PT-(i===10?5:2.5),ry-9,7,String(i)+(i===10?' cm':''),false);
+  c+=pText(L,ry-34,11,'Or check with an inch ruler: this line must measure exactly 4 inches.',true);
+  c+=rulerIn(L,ry-60,4);
+  c+=pText(L,ry-86,9,'If either line is off, print again with scaling set to 100% / Actual size (not Fit to page).',false);
+  c+=pText(L,ry-100,9,'Dot centres are 70 mm (about 2 3/4 in) apart. Cut along the dashed line. Keep the card flat and clean.',false);
+  return makePdf(W,H,c,null);
+}
+$('#cardBtn').addEventListener('click',()=>save('scale-card.pdf',cardPdf()));
+function setScale(f,quiet){S.pscale=f;try{localStorage.setItem('mp-pscale',String(f))}catch(e){}
+  if(!quiet)msg('#m1',f===1?'Using true size.':`Your printer prints at ${(f*100).toFixed(1)}%. The app will correct for it.`);
+  if(S.dots.length===4&&S.photo){resetAfter(3);finishDots()}}
+function readScale(){const v=parseFloat($('#meas').value),u=+$('#unit').value;if(!v){setScale(1);msg('#m1','');return}const f=v/u;
+  if(f<0.85||f>1.15){msg('#m1',u===100?'That\u2019s more than 15% off. Check you measured the 100 mm line in millimetres.':'That\u2019s more than 15% off. Check you measured the 4 inch line in inches.',true);return}setScale(f)}
+$('#meas').addEventListener('change',readScale);$('#unit').addEventListener('change',readScale);
+try{const f=parseFloat(localStorage.getItem('mp-pscale'));if(f&&f!==1&&f>0.85&&f<1.15){S.pscale=f;$('#meas').value=(f*100).toFixed(1);$('#fixBox').open=true;msg('#m1',`Your printer prints at ${(f*100).toFixed(1)}% (saved from last time). The app will correct for it.`)}}catch(e){}
+
+/* ---------- linear algebra ---------- */
+function solve(A,b){const n=b.length;for(let c=0;c<n;c++){let p=c;for(let r=c+1;r<n;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;[A[c],A[p]]=[A[p],A[c]];[b[c],b[p]]=[b[p],b[c]];const d=A[c][c];if(Math.abs(d)<1e-12)throw new Error('degenerate');for(let r=0;r<n;r++){if(r===c)continue;const f=A[r][c]/d;if(!f)continue;for(let k=c;k<n;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}return b.map((v,i)=>v/A[i][i])}
+function homog(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const[X,Y]=src[i],[u,v]=dst[i];A.push([X,Y,1,0,0,0,-u*X,-u*Y]);b.push(u);A.push([0,0,0,X,Y,1,-v*X,-v*Y]);b.push(v)}const h=solve(A,b);return[...h,1]}
+function inv3(m){const[a,b,c,d,e,f,g,h,i]=m;const A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C;return[A/det,-(b*i-c*h)/det,(b*f-c*e)/det,B/det,(a*i-c*g)/det,-(a*f-c*d)/det,C/det,-(a*h-b*g)/det,(a*e-b*d)/det]}
+function app(H,x,y){const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w,w]}
+
+/* ---------- image loading ---------- */
+function loadImg(file,max){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const im=new Image();im.onload=()=>{let w=im.naturalWidth,h=im.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);const c=mk(w,h);const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res({c,w,h,d:x.getImageData(0,0,w,h).data})};im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Could not read that image. Try a JPG or PNG.'))};im.src=u})}
+
+/* ---------- step 2/3: photo and dots ---------- */
+const cv3=$('#cv3');
+$('#photoIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;msg('#m2','Loading…');
+  try{const r=await loadImg(f,3000);S.photo=r.d;S.pc=r.c;S.pw=r.w;S.ph=r.h;S.dots=[];resetAfter(3);msg('#m2',`Photo loaded (${r.w}×${r.h}).`);stepDone(2,true);stepOn(3,true);drawDots();$('#s3').scrollIntoView({behavior:'smooth'})}
+  catch(err){msg('#m2',err.message,true)}
+  e.target.value='';
+});
+function resetAfter(n){if(n<=3){S.H=null;S.rect=null;stepDone(3,false)}if(n<=4){S.seed=null;S.hole=null;S.fill=null;S.tex=null;S.job++;$('#holeBox').hidden=true;stepDone(4,false);stepOn(4,n<=3?false:true)}if(n<=5){stepOn(5,false);stepOn(6,false);stepDone(5,false)}}
+function drawDots(){
+  const k=Math.min(1,1400/S.pw);S.view3=k;cv3.width=Math.round(S.pw*k);cv3.height=Math.round(S.ph*k);
+  const x=cv3.getContext('2d');x.drawImage(S.pc,0,0,cv3.width,cv3.height);
+  const r=Math.max(10,cv3.width/45);
+  S.dots.forEach((p,i)=>{const px=p[0]*k,py=p[1]*k;x.lineWidth=Math.max(2,r/5);x.strokeStyle='#ffcc2e';x.beginPath();x.arc(px,py,r,0,7);x.stroke();x.beginPath();x.moveTo(px-r*1.6,py);x.lineTo(px+r*1.6,py);x.moveTo(px,py-r*1.6);x.lineTo(px,py+r*1.6);x.stroke();x.font=`700 ${r*1.6}px Rubik,sans-serif`;x.fillStyle='#ffcc2e';x.strokeStyle='#000';x.lineWidth=r/4;x.strokeText(i+1,px+r*1.3,py-r*1.1);x.fillText(i+1,px+r*1.3,py-r*1.1)});
+  $('#nextDot').textContent=Math.min(4,S.dots.length+1);
+  const th=$('#thumbs');th.innerHTML='';
+  S.dots.forEach(p=>{const c=mk(120,120);const R=Math.max(16,0.02*Math.max(S.pw,S.ph));const t=c.getContext('2d');t.drawImage(S.pc,p[0]-R,p[1]-R,2*R,2*R,0,0,120,120);t.strokeStyle='#ffcc2e';t.lineWidth=2;t.beginPath();t.moveTo(60,40);t.lineTo(60,80);t.moveTo(40,60);t.lineTo(80,60);t.stroke();th.appendChild(c)});
+}
+function snapDot(x,y){
+  const P=S.photo,pw=S.pw,ph=S.ph,R=Math.round(Math.max(24,0.045*Math.max(pw,ph)));
+  const x0=Math.max(0,Math.round(x-R)),y0=Math.max(0,Math.round(y-R)),x1=Math.min(pw-1,Math.round(x+R)),y1=Math.min(ph-1,Math.round(y+R));
+  const w=x1-x0+1,h=y1-y0+1,L=new Float32Array(w*h);let mn=255,mx=0;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=((y0+j)*pw+x0+i)*4;const l=.299*P[k]+.587*P[k+1]+.114*P[k+2];L[j*w+i]=l;if(l<mn)mn=l;if(l>mx)mx=l}
+  if(mx-mn<45)return null;
+  const thr=mn+(mx-mn)*0.45,lab=new Int32Array(w*h).fill(-1),q=new Int32Array(w*h);let best=null,bestScore=1e18,id=0;
+  const tx=x-x0,ty=y-y0;
+  for(let s=0;s<w*h;s++){if(lab[s]!==-1||L[s]>=thr)continue;let qh=0,qt=0;q[qt++]=s;lab[s]=id;let sw=0,sx=0,sy=0,n=0,edge=false,bx0=1e9,bx1=-1,by0=1e9,by1=-1;
+    while(qh<qt){const p=q[qh++];const i=p%w,j=(p-i)/w;const wt=thr-L[p];sw+=wt;sx+=wt*(i+.5);sy+=wt*(j+.5);n++;if(i===0||j===0||i===w-1||j===h-1)edge=true;if(i<bx0)bx0=i;if(i>bx1)bx1=i;if(j<by0)by0=j;if(j>by1)by1=j;
+      if(i>0){const t=p-1;if(lab[t]===-1&&L[t]<thr){lab[t]=id;q[qt++]=t}}if(i<w-1){const t=p+1;if(lab[t]===-1&&L[t]<thr){lab[t]=id;q[qt++]=t}}if(j>0){const t=p-w;if(lab[t]===-1&&L[t]<thr){lab[t]=id;q[qt++]=t}}if(j<h-1){const t=p+w;if(lab[t]===-1&&L[t]<thr){lab[t]=id;q[qt++]=t}}}
+    id++;if(edge||n<6)continue;
+    const bw=bx1-bx0+1,bh=by1-by0+1,fillR=n/(bw*bh),asp=Math.max(bw,bh)/Math.min(bw,bh);
+    const cx=sx/sw,cy=sy/sw,d=Math.hypot(cx-tx,cy-ty);const score=d*(fillR>0.6&&asp<1.7?1:4);
+    if(score<bestScore){bestScore=score;best=[x0+cx,y0+cy]}}
+  return best;
+}
+cv3.addEventListener('click',e=>{
+  if(!S.photo||S.dots.length>=4)return;
+  const[x,y]=evPos(cv3,e);const px=x/S.view3,py=y/S.view3;
+  const p=snapDot(px,py);
+  if(!p){msg('#m3','No dot found there. Tap right on a black dot.',true);return}
+  S.dots.push(p);msg('#m3','');drawDots();
+  if(S.dots.length===4)finishDots();
+});
+$('#undoDot').addEventListener('click',()=>{if(!S.dots.length)return;S.dots.pop();resetAfter(3);drawDots();msg('#m3','')});
+function finishDots(){
+  const d=S.dots;let a=0;for(let i=0;i<4;i++){const p=d[i],q=d[(i+1)%4];a+=p[0]*q[1]-q[0]*p[1]}
+  if(a<=0){msg('#m3','Those dots go the wrong way round. Undo and tap them in order 1, 2, 3, 4 (clockwise).',true);return}
+  const CARD=CARD0*S.pscale;try{S.H=homog([[0,0],[CARD,0],[CARD,CARD],[0,CARD]],d)}catch(err){msg('#m3','The dots are in a line. Undo and tap them again.',true);return}
+  msg('#m3','Straightening the photo…');
+  setTimeout(()=>{try{rectify();msg('#m3','Done.');stepDone(3,true);stepOn(4,true);drawRect();$('#s4').scrollIntoView({behavior:'smooth'})}catch(err){msg('#m3','Could not straighten this photo: '+err.message,true)}},30);
+}
+
+/* ---------- rectify ---------- */
+function rectify(){
+  const H=S.H,Hi=inv3(H),c=CARD0*S.pscale/2;let x0=c-100,x1=c+100,y0=c-100,y1=c+100;
+  const xs=[],ys=[];let ok=true;
+  for(const[u,v]of[[0,0],[S.pw,0],[S.pw,S.ph],[0,S.ph]]){const[X,Y,w]=app(Hi,u,v);if(!(w>0))ok=false;xs.push(X);ys.push(Y)}
+  if(ok){x0=Math.max(x0,Math.min(...xs));x1=Math.min(x1,Math.max(...xs));y0=Math.max(y0,Math.min(...ys));y1=Math.min(y1,Math.max(...ys))}
+  const W=Math.ceil((x1-x0)*PXMM),Hh=Math.ceil((y1-y0)*PXMM);if(W<50||Hh<50)throw new Error('the card fills too little of the photo');
+  const cv=mk(W,Hh),ctx=cv.getContext('2d',{willReadFrequently:true}),out=ctx.createImageData(W,Hh),o=out.data,P=S.photo,pw=S.pw,ph=S.ph;
+  for(let j=0;j<Hh;j++){const Y=y0+(j+.5)/PXMM;for(let i=0;i<W;i++){const X=x0+(i+.5)/PXMM;const w=H[6]*X+H[7]*Y+H[8];if(w<=0)continue;const u=(H[0]*X+H[1]*Y+H[2])/w-.5,v=(H[3]*X+H[4]*Y+H[5])/w-.5;
+    if(u<0||v<0||u>=pw-1||v>=ph-1)continue;const iu=u|0,iv=v|0,fu=u-iu,fv=v-iv,k=(iv*pw+iu)*4,k2=k+pw*4,ok2=(j*W+i)*4;
+    for(let ch=0;ch<3;ch++){const a=P[k+ch]+(P[k+4+ch]-P[k+ch])*fu,b=P[k2+ch]+(P[k2+4+ch]-P[k2+ch])*fu;o[ok2+ch]=a+(b-a)*fv}o[ok2+3]=255}}
+  ctx.putImageData(out,0,0);S.rect={x0,y0,W,H:Hh,d:o,c:cv};
+}
+const cv4=$('#cv4'),cv4d=$('#cv4d');
+function drawRect(){
+  const R=S.rect,k=Math.min(1,1200/R.W);cv4.width=Math.round(R.W*k);cv4.height=Math.round(R.H*k);S.view4=k;
+  const x=cv4.getContext('2d');x.fillStyle='#888';x.fillRect(0,0,cv4.width,cv4.height);x.drawImage(R.c,0,0,cv4.width,cv4.height);
+  if(S.hole){x.save();x.scale(k*PXMM,k*PXMM);x.translate(-R.x0,-R.y0);pathPoly(x,S.hole.poly);x.restore();x.strokeStyle='#ffcc2e';x.lineWidth=3;x.stroke()}
+  if(S.seed){x.fillStyle='#ffcc2e';x.beginPath();x.arc(S.seed[0]*k,S.seed[1]*k,6,0,7);x.fill()}
+}
+function pathPoly(x,poly){x.beginPath();poly.forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));x.closePath()}
+cv4.addEventListener('click',e=>{if(!S.rect)return;const[x,y]=evPos(cv4,e);S.seed=[x/S.view4,y/S.view4];runDetect()});
+
+/* ---------- distance transform (Felzenszwalb) ---------- */
+function edt(feat,w,h){
+  const INF=1e20,g=new Float32Array(w*h),n=Math.max(w,h),f=new Float64Array(n),d=new Float64Array(n),v=new Int32Array(n),z=new Float64Array(n+1);
+  function dt(len){let k=0;v[0]=0;z[0]=-INF;z[1]=INF;for(let q=1;q<len;q++){let s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);while(s<=z[k]){k--;s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k])}k++;v[k]=q;z[k]=s;z[k+1]=INF}k=0;for(let q=0;q<len;q++){while(z[k+1]<q)k++;d[q]=(q-v[k])*(q-v[k])+f[v[k]]}}
+  for(let x=0;x<w;x++){for(let y=0;y<h;y++)f[y]=feat[y*w+x]?0:INF;dt(h);for(let y=0;y<h;y++)g[y*w+x]=d[y]}
+  for(let y=0;y<h;y++){for(let x=0;x<w;x++)f[x]=g[y*w+x];dt(w);for(let x=0;x<w;x++)g[y*w+x]=d[x]}
+  return g;
+}
+function flood(mask,w,h,s){const out=new Uint8Array(w*h);if(!mask[s])return out;const q=new Int32Array(w*h);let a=0,b=0;q[b++]=s;out[s]=1;while(a<b){const p=q[a++],i=p%w;const nb=[i>0?p-1:-1,i<w-1?p+1:-1,p-w,p+w];for(const t of nb){if(t<0||t>=w*h||out[t]||!mask[t])continue;out[t]=1;q[b++]=t}}return out}
+function blur(f,w,h,sig){const r=Math.ceil(sig*3),k=[];let s=0;for(let i=-r;i<=r;i++){const v=Math.exp(-i*i/(2*sig*sig));k.push(v);s+=v}k.forEach((v,i)=>k[i]=v/s);const t=new Float32Array(w*h),o=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0;for(let i=-r;i<=r;i++){const xx=Math.min(w-1,Math.max(0,x+i));a+=f[y*w+xx]*k[i+r]}t[y*w+x]=a}
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let a=0;for(let i=-r;i<=r;i++){const yy=Math.min(h-1,Math.max(0,y+i));a+=t[yy*w+x]*k[i+r]}o[y*w+x]=a}return o}
+
+/* ---------- marching squares ---------- */
+function contours(f,w,h,L){
+  const nb=new Map(),pt=new Map(),hid=(x,y)=>y*w+x,vid=(x,y)=>w*h+y*w+x;
+  const P=(id,x,y,ax,ay,bx,by)=>{if(pt.has(id))return;const fa=f[ay*w+ax],fb=f[by*w+bx];const t=(L-fa)/(fb-fa);pt.set(id,[x+(bx-ax)*t,y+(by-ay)*t])};
+  const link=(a,b)=>{(nb.get(a)||nb.set(a,[]).get(a)).push(b);(nb.get(b)||nb.set(b,[]).get(b)).push(a)};
+  const T={1:[[3,2]],2:[[2,1]],3:[[3,1]],4:[[0,1]],6:[[0,2]],7:[[3,0]],8:[[3,0]],9:[[0,2]],11:[[0,1]],12:[[3,1]],13:[[2,1]],14:[[3,2]]};
+  for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){
+    const a=f[y*w+x],b=f[y*w+x+1],c=f[(y+1)*w+x+1],d=f[(y+1)*w+x];const code=(a>L?8:0)|(b>L?4:0)|(c>L?2:0)|(d>L?1:0);if(code===0||code===15)continue;
+    const E=[hid(x,y),vid(x+1,y),hid(x,y+1),vid(x,y)];
+    let segs=T[code];if(code===5||code===10){const m=(a+b+c+d)/4>L;segs=code===5?(m?[[3,0],[2,1]]:[[3,2],[0,1]]):(m?[[0,1],[3,2]]:[[3,0],[2,1]])}
+    for(const[s1,s2]of segs)for(const e of[s1,s2]){if(e===0)P(E[0],x,y,x,y,x+1,y);else if(e===1)P(E[1],x+1,y,x+1,y,x+1,y+1);else if(e===2)P(E[2],x,y+1,x,y+1,x+1,y+1);else P(E[3],x,y,x,y,x,y+1)}
+    for(const[s1,s2]of segs)link(E[s1],E[s2]);
+  }
+  const seen=new Set(),loops=[];
+  for(const start of nb.keys()){if(seen.has(start))continue;const loop=[];let prev=-1,cur=start;
+    while(cur!==undefined&&!seen.has(cur)){seen.add(cur);loop.push(pt.get(cur));const n=nb.get(cur);const nx=n[0]!==prev?n[0]:n[1];prev=cur;cur=nx}
+    if(loop.length>8)loops.push(loop)}
+  return loops;
+}
+function area(p){let a=0;for(let i=0;i<p.length;i++){const q=p[(i+1)%p.length];a+=p[i][0]*q[1]-q[0]*p[i][1]}return a/2}
+function rdp(pts,eps){const n=pts.length;if(n<4)return pts;const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];while(st.length){const[a,b]=st.pop();const[ax,ay]=pts[a],[bx,by]=pts[b];const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy)||1;let mi=-1,md=0;for(let i=a+1;i<b;i++){const d=Math.abs((pts[i][0]-ax)*dy-(pts[i][1]-ay)*dx)/l;if(d>md){md=d;mi=i}}if(md>eps){keep[mi]=1;st.push([a,mi],[mi,b])}}return pts.filter((_,i)=>keep[i])}
+function simplifyLoop(loop,eps){const n=loop.length,h=n>>1;const a=rdp(loop.slice(0,h+1),eps),b=rdp(loop.slice(h).concat([loop[0]]),eps);return a.slice(0,-1).concat(b.slice(0,-1))}
+
+/* ---------- hole detection ---------- */
+const tolEl=$('#tol'),cleanEl=$('#clean'),gapEl=$('#gap');
+function showVals(){$('#tolO').textContent=tolEl.value;$('#cleanO').textContent=(+cleanEl.value).toFixed(2)+' mm';$('#gapO').textContent=(+gapEl.value).toFixed(2)+' mm'}
+showVals();
+let dT;[tolEl,cleanEl,gapEl].forEach(el=>el.addEventListener('input',()=>{showVals();clearTimeout(dT);dT=setTimeout(()=>S.seed&&runDetect(),180)}));
+function runDetect(){
+  try{const r=detect();S.hole=r;msg('#m4',r.warn||'',!!r.warn);$('#holeBox').hidden=false;drawRect();drawDetail();stepDone(4,true);
+    S.fill=inpaint();S.tex=null;const job=++S.job;stepOn(5,true);stepOn(6,true);updateDims();drawPreview();textureFill(job);}
+  catch(err){S.hole=null;$('#holeBox').hidden=true;drawRect();msg('#m4',err.message,true)}
+}
+function detect(){
+  const R=S.rect,D=R.d,sx=S.seed[0],sy=S.seed[1],half=450;
+  const wx0=Math.max(0,Math.floor(sx)-half),wy0=Math.max(0,Math.floor(sy)-half),wx1=Math.min(R.W-1,Math.floor(sx)+half),wy1=Math.min(R.H-1,Math.floor(sy)+half);
+  const w=wx1-wx0+1,h=wy1-wy0+1,si=Math.floor(sx)-wx0,sj=Math.floor(sy)-wy0;
+  const ycc=k=>{const r=D[k],g=D[k+1],b=D[k+2];return[.299*r+.587*g+.114*b,-.169*r-.331*g+.5*b,.5*r-.419*g-.081*b]};
+  let s0=0,s1=0,s2=0,n=0;for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const x=Math.floor(sx)+i,y=Math.floor(sy)+j;if(x<0||y<0||x>=R.W||y>=R.H)continue;const k=(y*R.W+x)*4;if(!D[k+3])continue;const c=ycc(k);s0+=c[0];s1+=c[1];s2+=c[2];n++}
+  if(!n)throw new Error('That spot is outside the photo. Tap inside the hole.');
+  s0/=n;s1/=n;s2/=n;const tol=+tolEl.value,t2=tol*tol;
+  const M=new Uint8Array(w*h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=((wy0+j)*R.W+wx0+i)*4;if(!D[k+3])continue;const c=ycc(k);const d=.3*(c[0]-s0)**2+(c[1]-s1)**2+(c[2]-s2)**2;if(d<t2)M[j*w+i]=1}
+  const seed=sj*w+si;let reg=flood(M,w,h,seed);
+  const r=+cleanEl.value*PXMM;let C=reg;
+  if(r>0.3){const notR=new Uint8Array(w*h);for(let i=0;i<w*h;i++)notR[i]=reg[i]?0:1;const dIn=edt(notR,w,h),E=new Uint8Array(w*h);for(let i=0;i<w*h;i++)E[i]=dIn[i]>r*r?1:0;
+    let s=seed;if(!E[s]){let bd=1e18;for(let i=0;i<w*h;i++)if(E[i]){const x=i%w,y=(i-x)/w,dd=(x-si)**2+(y-sj)**2;if(dd<bd){bd=dd;s=i}}if(bd===1e18)s=-1}
+    if(s>=0){const Ec=flood(E,w,h,s),dE=edt(Ec,w,h);C=new Uint8Array(w*h);for(let i=0;i<w*h;i++)C[i]=reg[i]&&dE[i]<=r*r?1:0}}
+  // fill interior gaps
+  const notC=new Uint8Array(w*h);for(let i=0;i<w*h;i++)notC[i]=C[i]?0:1;const outside=new Uint8Array(w*h),q=[];
+  for(let i=0;i<w;i++){q.push(i,(h-1)*w+i)}for(let j=0;j<h;j++){q.push(j*w,j*w+w-1)}
+  for(const s of q)if(notC[s]&&!outside[s]){const f=flood(notC,w,h,s);for(let i=0;i<w*h;i++)if(f[i])outside[i]=1}
+  let cnt=0,bx0=w,bx1=-1,by0=h,by1=-1,edge=false;for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i;C[k]=outside[k]?0:1;if(C[k]){cnt++;if(i<bx0)bx0=i;if(i>bx1)bx1=i;if(j<by0)by0=j;if(j>by1)by1=j;if(i===0||j===0||i===w-1||j===h-1)edge=true}}
+  if(cnt<25*PXMM*PXMM)throw new Error('No hole found there. Tap the middle of the hole, or raise colour match.');
+  const bwMM=(bx1-bx0+1)/PXMM,bhMM=(by1-by0+1)/PXMM;
+  let warn='';if(edge||bwMM>60||bhMM>60)warn='The outline spills far past the hole. Lower colour match or raise seam cleanup.';
+  // crop + signed distance
+  const gap=+gapEl.value*PXMM,pad=Math.ceil(gap)+8;const cx0=Math.max(0,bx0-pad),cy0=Math.max(0,by0-pad),cx1=Math.min(w-1,bx1+pad),cy1=Math.min(h-1,by1+pad),cw=cx1-cx0+1,ch=cy1-cy0+1;
+  const Cc=new Uint8Array(cw*ch),Nc=new Uint8Array(cw*ch);for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){const v=C[(cy0+j)*w+cx0+i];Cc[j*cw+i]=v;Nc[j*cw+i]=v?0:1}
+  const dIn=edt(Nc,cw,ch),dOut=edt(Cc,cw,ch),F=new Float32Array(cw*ch);for(let i=0;i<cw*ch;i++)F[i]=Cc[i]?Math.sqrt(dIn[i])-.5:-(Math.sqrt(dOut[i])-.5);
+  for(let i=0;i<cw;i++){F[i]=-50;F[(ch-1)*cw+i]=-50}for(let j=0;j<ch;j++){F[j*cw]=-50;F[j*cw+cw-1]=-50}
+  const Fb=blur(F,cw,ch,1.1);
+  const toMM=p=>[R.x0+(wx0+cx0+p[0]+.5)/PXMM,R.y0+(wy0+cy0+p[1]+.5)/PXMM];
+  const pick=L=>{const ls=contours(Fb,cw,ch,L);if(!ls.length)return null;ls.sort((a,b)=>Math.abs(area(b))-Math.abs(area(a)));return simplifyLoop(ls[0],0.25).map(toMM)};
+  const poly=pick(gap),raw=pick(0);
+  if(!poly||poly.length<6)throw new Error('The fit gap is too big for this hole. Lower it.');
+  return{poly,raw,C,wx0,wy0,w,h,warn};
+}
+function bbox(p){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const[x,y]of p){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{x0,y0,x1,y1,w:x1-x0,h:y1-y0,cx:(x0+x1)/2,cy:(y0+y1)/2}}
+function detailFrame(marg){const b=bbox(S.hole.raw||S.hole.poly);const m=marg;const ox=b.x0-m,oy=b.y0-m,wmm=b.w+2*m,hmm=b.h+2*m;const s=Math.min(900/wmm,900/hmm);return{ox,oy,wmm,hmm,s}}
+function drawRectInto(ctx,F){const R=S.rect;ctx.fillStyle='#888';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.imageSmoothingQuality='high';ctx.drawImage(R.c,(F.ox-R.x0)*PXMM,(F.oy-R.y0)*PXMM,F.wmm*PXMM,F.hmm*PXMM,0,0,ctx.canvas.width,ctx.canvas.height)}
+function strokePoly(ctx,F,poly,col,lw,dash){ctx.save();ctx.setLineDash(dash||[]);pathPoly(ctx,poly.map(([x,y])=>[(x-F.ox)*F.s,(y-F.oy)*F.s]));ctx.strokeStyle=col;ctx.lineWidth=lw;ctx.stroke();ctx.restore()}
+function drawDetail(){
+  const F=detailFrame(8);cv4d.width=Math.round(F.wmm*F.s);cv4d.height=Math.round(F.hmm*F.s);const x=cv4d.getContext('2d');drawRectInto(x,F);
+  x.save();pathPoly(x,S.hole.poly.map(([a,b])=>[(a-F.ox)*F.s,(b-F.oy)*F.s]));x.fillStyle='rgba(255,204,46,.25)';x.fill();x.restore();
+  if(S.hole.raw)strokePoly(x,F,S.hole.raw,'#fff',2,[6,5]);strokePoly(x,F,S.hole.poly,'#ffcc2e',3);
+}
+function updateDims(){const b=bbox(S.hole.poly);const t=Math.max(0.2,(+$('#thick').value||2)-(+$('#stk').value||0));
+  const s=`<span>Piece <b>${b.w.toFixed(1)} × ${b.h.toFixed(1)} mm</b></span><span><b>${(b.w/25.4).toFixed(3)} × ${(b.h/25.4).toFixed(3)} in</b></span>`;
+  $('#dims').innerHTML=s;$('#dims2').innerHTML=s+`<span>3D print height <b>${t.toFixed(2)} mm</b></span>`;
+  $('#dsHint').textContent=`Design Space sizes the SVG correctly, but may import the sticker PNG at the wrong size. Keep the padlock closed and set the sticker’s width to ${(b.w/10).toFixed(2)} cm (${(b.w/25.4).toFixed(2)} in), the same as the SVG, then check it lines up over the outline.`}
+$('#thick').addEventListener('input',()=>S.hole&&updateDims());$('#stk').addEventListener('input',()=>S.hole&&updateDims());
+
+/* ---------- quick fill (inpaint) ---------- */
+function inpaint(){
+  const R=S.rect,H=S.hole,b=bbox(H.raw||H.poly),m=3;
+  const ox=Math.max(R.x0,b.x0-m),oy=Math.max(R.y0,b.y0-m);const X0=Math.floor((ox-R.x0)*PXMM),Y0=Math.floor((oy-R.y0)*PXMM),X1=Math.min(R.W-1,Math.ceil((b.x1+m-R.x0)*PXMM)),Y1=Math.min(R.H-1,Math.ceil((b.y1+m-R.y0)*PXMM));
+  const w=X1-X0+1,h=Y1-Y0+1,inC=new Uint8Array(w*h);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const gx=X0+i-H.wx0,gy=Y0+j-H.wy0;if(gx>=0&&gy>=0&&gx<H.w&&gy<H.h&&H.C[gy*H.w+gx])inC[j*w+i]=1}
+  const dd=edt(inC,w,h),grow=0.8*PXMM,U=new Uint8Array(w*h),img=new Float32Array(w*h*3),known=new Uint8Array(w*h);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i,s=((Y0+j)*R.W+X0+i)*4;if(dd[k]<=grow*grow||!R.d[s+3])U[k]=1;else{known[k]=1;img[k*3]=R.d[s];img[k*3+1]=R.d[s+1];img[k*3+2]=R.d[s+2]}}
+  let left=0;for(let k=0;k<w*h;k++)if(!known[k])left++;
+  let guard=0;while(left>0&&guard++<2000){const add=[];for(let j=0;j<h;j++)for(let i=0;i<w;i++){const k=j*w+i;if(known[k])continue;let n=0,r=0,g=0,bb=0;for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]]){const x=i+di,y=j+dj;if(x<0||y<0||x>=w||y>=h)continue;const t=y*w+x;if(known[t]===1){n++;r+=img[t*3];g+=img[t*3+1];bb+=img[t*3+2]}}if(n)add.push(k,r/n,g/n,bb/n)}
+    if(!add.length)break;for(let a=0;a<add.length;a+=4){const k=add[a];img[k*3]=add[a+1];img[k*3+1]=add[a+2];img[k*3+2]=add[a+3];known[k]=1;left--}}
+  for(let it=0;it<80;it++)for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){const k=j*w+i;if(!U[k])continue;for(let c=0;c<3;c++)img[k*3+c]=(img[(k-1)*3+c]+img[(k+1)*3+c]+img[(k-w)*3+c]+img[(k+w)*3+c])/4}
+  const cv=mk(w,h),x=cv.getContext('2d'),id=x.createImageData(w,h);for(let k=0;k<w*h;k++){id.data[k*4]=img[k*3];id.data[k*4+1]=img[k*3+1];id.data[k*4+2]=img[k*3+2];id.data[k*4+3]=255}x.putImageData(id,0,0);
+  return{c:cv,x0:R.x0+X0/PXMM,y0:R.y0+Y0/PXMM};
+}
+
+/* ---------- texture fill (patch-based) ---------- */
+async function textureFill(job){
+  const R=S.rect,H=S.hole,b=bbox(H.raw||H.poly),m=9;
+  const X0=Math.max(0,Math.floor((b.x0-m-R.x0)*PXMM)),Y0=Math.max(0,Math.floor((b.y0-m-R.y0)*PXMM)),X1=Math.min(R.W-1,Math.ceil((b.x1+m-R.x0)*PXMM)),Y1=Math.min(R.H-1,Math.ceil((b.y1+m-R.y0)*PXMM));
+  const w0=X1-X0+1,h0=Y1-Y0+1,inC=new Uint8Array(w0*h0);
+  for(let j=0;j<h0;j++)for(let i=0;i<w0;i++){const gx=X0+i-H.wx0,gy=Y0+j-H.wy0;if(gx>=0&&gy>=0&&gx<H.w&&gy<H.h&&H.C[gy*H.w+gx])inC[j*w0+i]=1}
+  const dd0=edt(inC,w0,h0),grow=0.8*PXMM,st0=new Uint8Array(w0*h0),img0=new Float32Array(w0*h0*3);
+  for(let k=0;k<w0*h0;k++){const i=k%w0,j=(k-i)/w0,s=((Y0+j)*R.W+X0+i)*4;if(dd0[k]<=grow*grow)st0[k]=0;else if(!R.d[s+3])st0[k]=2;else{st0[k]=1;img0[k*3]=R.d[s];img0[k*3+1]=R.d[s+1];img0[k*3+2]=R.d[s+2]}}
+  // smooth colour guide across the hole (same idea as smooth fill)
+  const guide=img0.slice();{const N=w0*h0,kn=new Uint8Array(N);for(let k=0;k<N;k++)kn[k]=st0[k]===1?1:0;
+    for(let g=0;g<3000;g++){const add=[];for(let k=0;k<N;k++){if(kn[k])continue;const i=k%w0,j=(k-i)/w0;let c=0,r=0,gg=0,bb=0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=i+dx,y=j+dy;if(x<0||y<0||x>=w0||y>=h0)continue;const t=y*w0+x;if(kn[t]){c++;r+=guide[t*3];gg+=guide[t*3+1];bb+=guide[t*3+2]}}if(c)add.push(k,r/c,gg/c,bb/c)}if(!add.length)break;for(let q=0;q<add.length;q+=4){const k=add[q];guide[k*3]=add[q+1];guide[k*3+1]=add[q+2];guide[k*3+2]=add[q+3];kn[k]=1}}
+    for(let it=0;it<100;it++)for(let j=1;j<h0-1;j++)for(let i=1;i<w0-1;i++){const k=j*w0+i;if(st0[k]===1)continue;for(let c=0;c<3;c++)guide[k*3+c]=(guide[(k-1)*3+c]+guide[(k+1)*3+c]+guide[(k-w0)*3+c]+guide[(k+w0)*3+c])/4}}
+  let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
+  const alive=async pct=>{if(S.mode==='tex')msg('#m5',`Texture fill is working\u2026 ${pct}%`);await new Promise(r=>setTimeout(r,0));return job===S.job};
+  // image pyramid: hole if any child is hole, colour averaged over known children
+  const L=[{w:w0,h:h0,img:img0,st:st0}];
+  while(L.length<5){const A=L[L.length-1];let x0=1e9,x1=-1,y0=1e9,y1=-1;for(let k=0;k<A.w*A.h;k++)if(A.st[k]===0){const i=k%A.w,j=(k-i)/A.w;if(i<x0)x0=i;if(i>x1)x1=i;if(j<y0)y0=j;if(j>y1)y1=j}
+    if(Math.min(x1-x0,y1-y0)<=20)break;const w=Math.ceil(A.w/2),h=Math.ceil(A.h/2),img=new Float32Array(w*h*3),st=new Uint8Array(w*h);
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){let hole=0,ign=0,n=0,r=0,g=0,bb=0;for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){const x=2*i+dx,y=2*j+dy;if(x>=A.w||y>=A.h)continue;const k=y*A.w+x,t=A.st[k];if(t===0)hole=1;else if(t===2)ign=1;else{n++;r+=A.img[k*3];g+=A.img[k*3+1];bb+=A.img[k*3+2]}}
+      const k=j*w+i;if(hole)st[k]=0;else if(ign||!n)st[k]=2;else{st[k]=1;img[k*3]=r/n;img[k*3+1]=g/n;img[k*3+2]=bb/n}}
+    L.push({w,h,img,st})}
+  const P=3,nL=L.length;let prev=null,stepsDone=0;const stepsTotal=nL*5;
+  for(let l=nL-1;l>=0;l--){
+    const{w,h,img,st}=L[l],N=w*h,offs=[];for(let dy=-P;dy<=P;dy++)for(let dx=-P;dx<=P;dx++)offs.push(dy*w+dx);const PS=offs.length;
+    const holeM=new Uint8Array(N);for(let k=0;k<N;k++)holeM[k]=st[k]===0?1:0;const dh=edt(holeM,w,h),band=(70/2**l+2*P)**2;
+    const W1=w+1,IK=new Int32Array(W1*(h+1)),IH=new Int32Array(W1*(h+1));
+    for(let j=0;j<h;j++){let r=0,q=0;for(let i=0;i<w;i++){r+=st[j*w+i]===1?1:0;q+=holeM[j*w+i];IK[(j+1)*W1+i+1]=IK[j*W1+i+1]+r;IH[(j+1)*W1+i+1]=IH[j*W1+i+1]+q}}
+    const box=(I,i,j)=>I[(j+P+1)*W1+i+P+1]-I[(j-P)*W1+i+P+1]-I[(j+P+1)*W1+i-P]+I[(j-P)*W1+i-P];
+    const isSrc=new Uint8Array(N),srcs=[],T=[];
+    for(let j=P;j<h-P;j++)for(let i=P;i<w-P;i++){const k=j*w+i;if(box(IK,i,j)===PS&&dh[k]<=band){isSrc[k]=1;srcs.push(k)}if(box(IH,i,j)>0)T.push(k)}
+    if(srcs.length<20){prev=null;continue}
+    const rs=()=>srcs[(rnd()*srcs.length)|0];
+    if(!prev){// coarsest: smooth starting guess
+      const kn=new Uint8Array(N);for(let k=0;k<N;k++)kn[k]=st[k]===1?1:0;
+      for(let g=0;g<2000;g++){const add=[];for(let k=0;k<N;k++){if(kn[k]||st[k]!==0)continue;const i=k%w,j=(k-i)/w;let c=0,r=0,gg=0,bb=0;for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){const x=i+dx,y=j+dy;if(x<0||y<0||x>=w||y>=h)continue;const t=y*w+x;if(kn[t]){c++;r+=img[t*3];gg+=img[t*3+1];bb+=img[t*3+2]}}if(c)add.push(k,r/c,gg/c,bb/c)}if(!add.length)break;for(let q=0;q<add.length;q+=4){const k=add[q];img[k*3]=add[q+1];img[k*3+1]=add[q+2];img[k*3+2]=add[q+3];kn[k]=1}}
+    }
+    const nn=new Int32Array(N).fill(-1),D=new Float32Array(N);
+    const dist=(t,s,lim)=>{let d=0;for(let q=0;q<PS;q++){const o=offs[q];if(st[t+o]===2)continue;const a=(t+o)*3,z=(s+o)*3,e0=img[a]-img[z],e1=img[a+1]-img[z+1],e2=img[a+2]-img[z+2];d+=e0*e0+e1*e1+e2*e2;if(d>=lim)return d}return d};
+    for(const t of T){let s=-1;if(prev){const i=t%w,j=(t-i)/w,ct=(j>>1)*prev.w+(i>>1),cs=prev.nn[ct];if(cs>=0){const si=cs%prev.w,sj=(cs-si)/prev.w,f=(2*sj+(j&1))*w+2*si+(i&1);if(f>=0&&f<N&&isSrc[f])s=f}}if(s<0)s=rs();nn[t]=s;D[t]=Infinity}
+    const mstep=()=>{const acc=new Float32Array(N*3),ws=new Float32Array(N);let ds=[];for(let q=0;q<T.length;q+=7)ds.push(D[T[q]]);ds=ds.filter(isFinite).sort((a,c)=>a-c);const sg=Math.max(1,ds.length?ds[(ds.length*0.75)|0]:1);
+      for(const t of T){const s=nn[t],wt=isFinite(D[t])?Math.exp(-D[t]/(2*sg)):1;for(let q=0;q<PS;q++){const o=offs[q],p=t+o;if(st[p]!==0)continue;const z=(s+o)*3;acc[p*3]+=wt*img[z];acc[p*3+1]+=wt*img[z+1];acc[p*3+2]+=wt*img[z+2];ws[p]+=wt}}
+      for(let p=0;p<N;p++)if(st[p]===0&&ws[p]>0){img[p*3]=acc[p*3]/ws[p];img[p*3+1]=acc[p*3+1]/ws[p];img[p*3+2]=acc[p*3+2]/ws[p]}};
+    if(prev)mstep();
+    const iters=l===0?3:5,rad=Math.max(w,h);
+    for(let it=0;it<iters;it++){
+      for(const t of T)D[t]=dist(t,nn[t],Infinity);
+      const fwd=it%2===0,step=fwd?1:-1;let t0=performance.now();
+      for(let q=fwd?0:T.length-1;fwd?q<T.length:q>=0;q+=step){const t=T[q];let best=nn[t],bd=D[t];
+        const tryS=s=>{if(s<0||s>=N||!isSrc[s]||s===best)return;const d=dist(t,s,bd);if(d<bd){bd=d;best=s}};
+        const a=t-step,c=t-step*w;if(nn[a]>=0)tryS(nn[a]+step);if(c>=0&&c<N&&nn[c]>=0)tryS(nn[c]+step*w);
+        const bi=best%w,bj=(best-bi)/w;for(let r=rad;r>=1;r>>=1){const x=bi+Math.round((rnd()*2-1)*r),y=bj+Math.round((rnd()*2-1)*r);if(x>=0&&y>=0&&x<w&&y<h)tryS(y*w+x)}
+        tryS(rs());nn[t]=best;D[t]=bd;
+        if(performance.now()-t0>40){if(!await alive(Math.round(100*(stepsDone+q/T.length)/stepsTotal)))return;t0=performance.now()}}
+      mstep();stepsDone++;if(!await alive(Math.min(99,Math.round(100*stepsDone/stepsTotal))))return}
+    prev={w,nn};
+  }
+  if(job!==S.job)return;
+  // keep the copied texture, but take the broad colour from the smooth guide so it matches its neighbours
+  {const N=w0*h0,I0=L[0].img;for(let c=0;c<3;c++){const a=new Float32Array(N),g=new Float32Array(N);for(let k=0;k<N;k++){a[k]=I0[k*3+c];g[k]=guide[k*3+c]}const la=blur(a,w0,h0,12),lg=blur(g,w0,h0,12);for(let k=0;k<N;k++)if(st0[k]===0)I0[k*3+c]=Math.min(255,Math.max(0,lg[k]+a[k]-la[k]))}}
+  const w=w0,h=h0,img=L[0].img,cv=mk(w,h),x=cv.getContext('2d'),id=x.createImageData(w,h);
+  for(let k=0;k<w*h;k++){id.data[k*4]=img[k*3];id.data[k*4+1]=img[k*3+1];id.data[k*4+2]=img[k*3+2];id.data[k*4+3]=255}x.putImageData(id,0,0);
+  S.tex={c:cv,x0:R.x0+X0/PXMM,y0:R.y0+Y0/PXMM};if(S.mode==='tex')msg('#m5','');drawPreview();
+}
+
+/* ---------- picture source ---------- */
+function setMode(m){S.mode=m;for(const[id,v]of[['#modeBox','box'],['#modeAuto','auto'],['#modeTex','tex']])$(id).setAttribute('aria-pressed',m===v);$('#boxBox').hidden=m!=='box';$('#autoBox').hidden=m!=='auto';$('#texBox').hidden=m!=='tex';if(m==='box'&&S.hole)drawPair();if(m==='tex'&&S.hole&&!S.tex)msg('#m5','Texture fill is working\u2026');drawPreview()}
+$('#modeBox').addEventListener('click',()=>setMode('box'));$('#modeAuto').addEventListener('click',()=>setMode('auto'));$('#modeTex').addEventListener('click',()=>setMode('tex'));
+$('#boxIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{S.box=await loadImg(f,3000);S.bp=[];S.pp=[];S.sim=null;S.nud={dx:0,dy:0,rot:0,sc:1};$('#pairRow').hidden=false;$('#alignBox').hidden=true;drawPair();msg('#m5','')}catch(err){msg('#m5',err.message,true)}e.target.value=''});
+const cvP=$('#cvP'),cvB=$('#cvB');
+function pairFrame(){return detailFrame(22)}
+function mark(x,p,i,r){x.lineWidth=Math.max(2,r/4);x.strokeStyle='#ffcc2e';x.beginPath();x.arc(p[0],p[1],r,0,7);x.stroke();x.font=`700 ${r*1.5}px Rubik,sans-serif`;x.fillStyle='#ffcc2e';x.strokeStyle='#000';x.lineWidth=r/4;const t='AB'[i];x.strokeText(t,p[0]+r*1.1,p[1]-r*.8);x.fillText(t,p[0]+r*1.1,p[1]-r*.8)}
+function drawPair(){
+  if(!S.hole)return;const F=pairFrame();cvP.width=Math.round(F.wmm*F.s);cvP.height=Math.round(F.hmm*F.s);const x=cvP.getContext('2d');drawRectInto(x,F);strokePoly(x,F,S.hole.poly,'#ffcc2e',2,[5,4]);
+  S.pp.forEach((p,i)=>mark(x,[(p[0]-F.ox)*F.s,(p[1]-F.oy)*F.s],i,cvP.width/40));
+  if(S.box){const k=Math.min(1,1000/S.box.w);S.viewB=k;cvB.width=Math.round(S.box.w*k);cvB.height=Math.round(S.box.h*k);const y=cvB.getContext('2d');y.drawImage(S.box.c,0,0,cvB.width,cvB.height);S.bp.forEach((p,i)=>mark(y,[p[0]*k,p[1]*k],i,cvB.width/40))}
+  $('#hp').textContent=S.pp.length<2?`Your puzzle: tap spot ${'AB'[S.pp.length]}`:'Your puzzle: A and B set (tap again to redo)';
+  $('#hb').textContent=S.bp.length<2?`Box picture: tap spot ${'AB'[S.bp.length]}`:'Box picture: A and B set (tap again to redo)';
+}
+cvP.addEventListener('click',e=>{const F=pairFrame();const[x,y]=evPos(cvP,e);if(S.pp.length>=2)S.pp=[];S.pp.push([F.ox+x/F.s,F.oy+y/F.s]);tryAlign()});
+cvB.addEventListener('click',e=>{if(!S.box)return;const[x,y]=evPos(cvB,e);if(S.bp.length>=2)S.bp=[];S.bp.push([x/S.viewB,y/S.viewB]);tryAlign()});
+function tryAlign(){drawPair();if(S.pp.length===2&&S.bp.length===2){
+  const[p1,p2]=S.pp,[q1,q2]=S.bp;const dqx=q2[0]-q1[0],dqy=q2[1]-q1[1],dpx=p2[0]-p1[0],dpy=p2[1]-p1[1],den=dqx*dqx+dqy*dqy;
+  if(den<4||Math.hypot(dpx,dpy)<2){msg('#m5','Pick two spots further apart.',true);return}
+  const ar=(dpx*dqx+dpy*dqy)/den,ai=(dpy*dqx-dpx*dqy)/den;S.sim=[ar,ai,p1[0]-(ar*q1[0]-ai*q1[1]),p1[1]-(ai*q1[0]+ar*q1[1])];S.nud={dx:0,dy:0,rot:0,sc:1};
+  msg('#m5','');$('#alignBox').hidden=false;drawPreview()}}
+function simFinal(){const[ar,ai,br,bi]=S.sim,n=S.nud,b=bbox(S.hole.poly),c=[b.cx,b.cy];const kr=n.sc*Math.cos(n.rot),ki=n.sc*Math.sin(n.rot);
+  const AR=kr*ar-ki*ai,AI=kr*ai+ki*ar,ux=br-c[0],uy=bi-c[1];return[AR,AI,kr*ux-ki*uy+c[0]+n.dx,ki*ux+kr*uy+c[1]+n.dy]}
+document.querySelectorAll('[data-n]').forEach(bt=>bt.addEventListener('click',()=>{if(!S.sim)return;const n=S.nud,t=bt.dataset.n;
+  if(t==='up')n.dy-=.2;if(t==='down')n.dy+=.2;if(t==='left')n.dx-=.2;if(t==='right')n.dx+=.2;if(t==='cw')n.rot+=.004;if(t==='ccw')n.rot-=.004;if(t==='bigger')n.sc*=1.005;if(t==='smaller')n.sc/=1.005;drawPreview()}));
+$('#mix').addEventListener('input',()=>{$('#mixO').textContent=Math.round($('#mix').value*100)+'%';drawPreview()});$('#mixO').textContent='60%';
+function useBox(){return S.mode==='box'&&S.sim&&S.box}
+function drawSource(ctx,ox,oy,s){
+  if(useBox()){const[ar,ai,br,bi]=simFinal();ctx.save();ctx.imageSmoothingQuality='high';ctx.setTransform(ar*s,ai*s,-ai*s,ar*s,(br-ox)*s,(bi-oy)*s);ctx.drawImage(S.box.c,0,0);ctx.restore()}
+  else{const F=S.mode==='tex'&&S.tex?S.tex:S.fill,k=s/PXMM;ctx.save();ctx.imageSmoothingQuality='high';ctx.setTransform(k,0,0,k,(F.x0-ox)*s,(F.y0-oy)*s);ctx.drawImage(F.c,0,0);ctx.restore()}
+}
+const cv5=$('#cv5');
+function drawPreview(){
+  if(!S.hole||!S.fill)return;const F=detailFrame(10);cv5.width=Math.round(F.wmm*F.s);cv5.height=Math.round(F.hmm*F.s);const x=cv5.getContext('2d');drawRectInto(x,F);
+  const showAlign=S.mode==='box'&&S.sim&&!$('#alignBox').hidden;
+  if(showAlign){x.save();x.globalAlpha=+$('#mix').value;drawSource(x,F.ox,F.oy,F.s);x.restore()}
+  x.save();pathPoly(x,S.hole.poly.map(([a,b])=>[(a-F.ox)*F.s,(b-F.oy)*F.s]));x.clip();x.fillStyle='#fff';x.fillRect(0,0,cv5.width,cv5.height);drawSource(x,F.ox,F.oy,F.s);x.restore();
+  strokePoly(x,F,S.hole.poly,'rgba(0,0,0,.35)',1);stepDone(5,true);
+}
+
+/* ---------- outputs ---------- */
+function stickerCanvas(bleed,bg,adj=true){
+  const b=bbox(S.hole.poly),m=bleed+0.5,ox=b.x0-m,oy=b.y0-m,c=mk((b.w+2*m)*DPMM,(b.h+2*m)*DPMM),x=c.getContext('2d');
+  const src=mk(c.width,c.height),sx=src.getContext('2d');sx.fillStyle='#fff';sx.fillRect(0,0,c.width,c.height);drawSource(sx,ox,oy,DPMM);if(adj)colourize(src);
+  pathPoly(x,S.hole.poly.map(([a,q])=>[(a-ox)*DPMM,(q-oy)*DPMM]));x.fillStyle='#000';x.fill();if(bleed>0){x.lineJoin='round';x.lineWidth=2*bleed*DPMM;x.stroke()}
+  x.globalCompositeOperation='source-in';x.drawImage(src,0,0);
+  if(bg){x.globalCompositeOperation='destination-over';x.fillStyle=bg;x.fillRect(0,0,c.width,c.height)}
+  return{c,ox,oy};
+}
+async function pngBytes(c){const blob=await new Promise(r=>c.toBlob(r,'image/png'));const buf=new Uint8Array(await blob.arrayBuffer());
+  let p=8,has=false;while(p<buf.length){const len=(buf[p]<<24|buf[p+1]<<16|buf[p+2]<<8|buf[p+3])>>>0,t=String.fromCharCode(buf[p+4],buf[p+5],buf[p+6],buf[p+7]);if(t==='pHYs')has=true;if(t==='IDAT'||t==='IEND')break;p+=12+len}
+  if(has)return buf;const ppm=Math.round(DPI/0.0254),ch=new Uint8Array(21),dv=new DataView(ch.buffer);dv.setUint32(0,9);ch.set([112,72,89,115],4);dv.setUint32(8,ppm);dv.setUint32(12,ppm);ch[16]=1;dv.setUint32(17,crc32(ch.subarray(4,17)));
+  return cat([buf.subarray(0,33),ch,buf.subarray(33)])}
+function svgText(){const b=bbox(S.hole.poly),m=1,W=b.w+2*m,H=b.h+2*m;const d=S.hole.poly.map(([x,y],i)=>(i?'L':'M')+(x-b.x0+m).toFixed(3)+' '+(y-b.y0+m).toFixed(3)).join(' ')+' Z';
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W.toFixed(3)}mm" height="${H.toFixed(3)}mm" viewBox="0 0 ${W.toFixed(3)} ${H.toFixed(3)}">\n<path d="${d}" fill="none" stroke="#000000" stroke-width="0.1"/>\n</svg>\n`}
+function earcut(P){const idx=P.map((_,i)=>i),tris=[],cr=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);let guard=0,i=0;
+  while(idx.length>3&&guard++<P.length*P.length*2){const n=idx.length;i%=n;const ia=idx[(i+n-1)%n],ib=idx[i],ic=idx[(i+1)%n],a=P[ia],b=P[ib],c=P[ic];let ok=cr(a,b,c)>1e-12;
+    if(ok)for(const j of idx){if(j===ia||j===ib||j===ic)continue;const p=P[j];if(cr(a,b,p)>=0&&cr(b,c,p)>=0&&cr(c,a,p)>=0){ok=false;break}}
+    if(ok){tris.push([ia,ib,ic]);idx.splice(i,1);guard=0}else i++;
+    if(guard>n*2){tris.push([idx[(i+n-1)%n],idx[i%n],idx[(i+1)%n]]);idx.splice(i%n,1);guard=0}}
+  if(idx.length===3)tris.push(idx.slice());return tris}
+function stlBytes(){let P=S.hole.poly.map(([x,y])=>[x,-y]);if(area(P)<0)P=P.reverse();const b=bbox(P);P=P.map(([x,y])=>[x-b.x0,y-b.y0]);
+  const t=Math.max(0.2,(+$('#thick').value||2)-(+$('#stk').value||0)),tri=earcut(P),n=P.length,T=[];
+  for(const[a,bq,c]of tri){T.push([[0,0,1],[...P[a],t],[...P[bq],t],[...P[c],t]]);T.push([[0,0,-1],[...P[a],0],[...P[c],0],[...P[bq],0]])}
+  for(let i=0;i<n;i++){const p=P[i],q=P[(i+1)%n],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1,nm=[dy/l,-dx/l,0];T.push([nm,[...p,0],[...q,0],[...q,t]]);T.push([nm,[...p,0],[...q,t],[...p,t]])}
+  const buf=new ArrayBuffer(84+50*T.length),dv=new DataView(buf),hd=enc.encode('Missing Piece Maker replacement piece');new Uint8Array(buf).set(hd.subarray(0,80));dv.setUint32(80,T.length,true);
+  let o=84;for(const tr of T){for(const v of tr)for(const c of v){dv.setFloat32(o,c,true);o+=4}o+=2}return new Uint8Array(buf)}
+function zipBytes(files){const parts=[],cen=[];let off=0;
+  for(const f of files){const nm=enc.encode(f.name),crc=crc32(f.data),L=new Uint8Array(30+nm.length),d=new DataView(L.buffer);d.setUint32(0,0x04034b50,true);d.setUint16(4,20,true);d.setUint16(12,33,true);d.setUint32(14,crc,true);d.setUint32(18,f.data.length,true);d.setUint32(22,f.data.length,true);d.setUint16(26,nm.length,true);L.set(nm,30);
+    const C=new Uint8Array(46+nm.length),e=new DataView(C.buffer);e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint16(14,33,true);e.setUint32(16,crc,true);e.setUint32(20,f.data.length,true);e.setUint32(24,f.data.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);C.set(nm,46);
+    parts.push(L,f.data);off+=L.length+f.data.length;cen.push(C)}
+  const cd=cat(cen),E=new Uint8Array(22),g=new DataView(E.buffer);g.setUint32(0,0x06054b50,true);g.setUint16(8,files.length,true);g.setUint16(10,files.length,true);g.setUint32(12,cd.length,true);g.setUint32(16,off,true);return cat([...parts,cd,E])}
+function sheetPdf(){
+  const bleed=1,st=stickerCanvas(bleed,'#ffffff'),url=st.c.toDataURL('image/jpeg',0.95),bin=atob(url.split(',')[1]),bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  const W=612,H=792,k=MM2PT,iw=st.c.width/DPMM,ih=st.c.height/DPMM,b=bbox(S.hole.poly);let c='';
+  c+=pText(54,H-60,15,'Missing Piece Maker - sticker sheet',true);
+  c+=pText(54,H-80,10,`Piece ${b.w.toFixed(1)} x ${b.h.toFixed(1)} mm. Print on sticker paper with the same settings as your scale card. Trim on the grey line.`,false);
+  for(let n=0;n<3;n++){const L=54+n*(iw+15)*k,T=H-110;c+=`q ${(iw*k).toFixed(3)} 0 0 ${(ih*k).toFixed(3)} ${L.toFixed(3)} ${(T-ih*k).toFixed(3)} cm /Im1 Do Q\n`;
+    c+='0.45 G 0.3 w '+S.hole.poly.map(([x,y],i)=>`${(L+(x-st.ox)*k).toFixed(2)} ${(T-(y-st.oy)*k).toFixed(2)} ${i?'l':'m'}`).join(' ')+' h S\n'}
+  const ry=H-150-ih*k;c+=pText(54,ry+22,10,'Check: this line must measure exactly 50 mm.',true)+ruler(54,ry,50);
+  c+=pText(54,ry-22,10,'Or: this line must measure exactly 2 inches.',true)+rulerIn(54,ry-48,2);
+  if(S.pscale!==1){const f=1/S.pscale;c=`q ${f.toFixed(5)} 0 0 ${f.toFixed(5)} ${(W/2*(1-f)).toFixed(3)} ${(H/2*(1-f)).toFixed(3)} cm\n${c}Q\n`;c+=pText(54,40,8,`Pre-sized for a printer that prints at ${(S.pscale*100).toFixed(1)}%. Print with the same settings as the scale card.`,false)}
+  return makePdf(W,H,c,{w:st.c.width,h:st.c.height,bytes})}
+function ready(){if(!S.hole||!S.fill){msg('#m6','Finish steps 3 and 4 first.',true);return false}if(S.mode==='tex'&&!S.tex){msg('#m6','Texture fill is still working. Try again in a moment.',true);return false}if(S.mode==='box'&&!S.sim)msg('#m6','Box picture isn\u2019t matched yet, so the sticker uses smooth fill.');else msg('#m6','');return true}
+$('#dSvg').addEventListener('click',()=>{if(ready())save('piece-cut.svg',svgText())});
+$('#dPng').addEventListener('click',async()=>{if(ready())save('piece-sticker.png',await pngBytes(stickerCanvas(0).c))});
+$('#dPdf').addEventListener('click',()=>{if(ready())save('piece-sticker-sheet.pdf',sheetPdf())});
+$('#dStl').addEventListener('click',()=>{if(!ready())return;if(dlP)save('piece-3d.zip',zipBytes([{name:'piece.stl',data:stlBytes()}]));else save('piece.stl',stlBytes())});
+if(!dlP){const t=$('#dStl small');if(t)t.textContent='STL file';const u=$('#dStl span:last-child');if(u)u.textContent='STL'}
+$('#dAll').addEventListener('click',async()=>{if(!ready())return;const png=await pngBytes(stickerCanvas(0).c);
+  save('missing-piece.zip',zipBytes([{name:'piece.stl',data:stlBytes()},{name:'piece-cut.svg',data:enc.encode(svgText())},{name:'piece-sticker.png',data:png},{name:'piece-sticker-sheet.pdf',data:sheetPdf()}]))});
+
+/* ---------- print colour ---------- */
+const CK=['cBri','cCon','cSat','cWarm'];
+function colVals(){const v={};for(const k of CK)v[k]=+$('#'+k).value;return v}
+function colIsZero(){const v=colVals();return CK.every(k=>!v[k])}
+function colourize(cv){const v=colVals();if(colIsZero())return cv;const x=cv.getContext('2d',{willReadFrequently:true}),id=x.getImageData(0,0,cv.width,cv.height),d=id.data;
+  const g=Math.pow(2,-v.cBri/40),cf=1+v.cCon/100,sf=1+v.cSat/100,wm=v.cWarm*0.6,lut=new Float32Array(256);
+  for(let i=0;i<256;i++){let t=Math.pow(i/255,g);t=(t-0.5)*cf+0.5;lut[i]=t*255}
+  for(let k=0;k<d.length;k+=4){if(!d[k+3])continue;let r=lut[d[k]],gg=lut[d[k+1]],b=lut[d[k+2]];const l=.299*r+.587*gg+.114*b;r=l+(r-l)*sf+wm;gg=l+(gg-l)*sf;b=l+(b-l)*sf-wm;d[k]=r<0?0:r>255?255:r;d[k+1]=gg<0?0:gg>255?255:gg;d[k+2]=b<0?0:b>255?255:b}
+  x.putImageData(id,0,0);return cv}
+let oldImg=null,oldName='sticker';
+function showCol(){const v=colVals();$('#cBriO').textContent=(v.cBri>0?'+':'')+v.cBri;$('#cConO').textContent=(v.cCon>0?'+':'')+v.cCon;$('#cSatO').textContent=(v.cSat>0?'+':'')+v.cSat;$('#cWarmO').textContent=(v.cWarm>0?'+':'')+v.cWarm}
+function colPreview(){let base=null;
+  if(oldImg)base=oldImg;else if(S.hole&&S.fill&&!(S.mode==='tex'&&!S.tex)){try{base=stickerCanvas(0,null,false).c}catch(e){base=null}}
+  $('#cPrev').hidden=!base;if(!base)return;const k=Math.min(1,700/Math.max(base.width,base.height));
+  for(const[id,adj]of[['#cvA',false],['#cvBb',true]]){const cv=$(id);cv.width=Math.round(base.width*k);cv.height=Math.round(base.height*k);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
+    const t=mk(base.width,base.height);t.getContext('2d').drawImage(base,0,0);if(adj)colourize(t);x.drawImage(t,0,0,cv.width,cv.height)}}
+let cT;for(const k of CK)$('#'+k).addEventListener('input',()=>{showCol();try{localStorage.setItem('mp-col',JSON.stringify(colVals()))}catch(e){}clearTimeout(cT);cT=setTimeout(colPreview,120)});
+$('#cReset').addEventListener('click',()=>{for(const k of CK)$('#'+k).value=0;showCol();try{localStorage.removeItem('mp-col')}catch(e){}colPreview()});
+try{const c=JSON.parse(localStorage.getItem('mp-col')||'null');if(c)for(const k of CK)if(typeof c[k]==='number')$('#'+k).value=c[k]}catch(e){}showCol();
+$('#oldIn').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;oldName=(f.name||'sticker.png').replace(/\.png$/i,'');const u=URL.createObjectURL(f),im=new Image();
+  im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(u);oldImg=c;$('#oldSave').disabled=false;msg('#m7',`Loaded ${f.name} (${im.naturalWidth}\u00d7${im.naturalHeight}).`);colPreview()};
+  im.onerror=()=>{URL.revokeObjectURL(u);msg('#m7','Could not read that file. Choose a PNG sticker from this app.',true)};im.src=u;e.target.value=''});
+$('#oldSave').addEventListener('click',async()=>{if(!oldImg)return;const c=mk(oldImg.width,oldImg.height);c.getContext('2d').drawImage(oldImg,0,0);colourize(c);save(oldName+'-adjusted.png',await pngBytes(c))});
+const _dp=drawPreview;drawPreview=function(){_dp();if(!oldImg)colPreview()};
+
+/* ---------- order package ---------- */
+$('#ordEmail').textContent=CONFIG.orderEmail;
+$('#priceLine').innerHTML=CONFIG.freeLeft?'<b>Free for the first 10 customers</b>, including shipping, in exchange for feedback. After that it will be '+CONFIG.price.replace(/[<>&]/g,'')+'.':'<b>'+CONFIG.price.replace(/[<>&]/g,'')+'.</b>';
+$('#ordMail').href='mailto:'+CONFIG.orderEmail+'?subject='+encodeURIComponent('Missing piece order')+'&body='+encodeURIComponent('Hi,\n\nMy order package is attached.\n\nName:\nMailing address:\nNumber of pieces:\nAnything I should know:\n');
+$('#ordCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(CONFIG.orderEmail);toast('Email address copied')}catch(e){toast(CONFIG.orderEmail)}});
+let ordN=0;
+$('#dOrder').addEventListener('click',async()=>{
+  if(!S.hole||!S.fill){msg('#m8','Make a piece in steps 2 to 6 first.',true);return}
+  if(S.mode==='tex'&&!S.tex){msg('#m8','Texture fill is still working. Try again in a moment.',true);return}
+  const b=bbox(S.hole.poly),png=await pngBytes(stickerCanvas(0,null,false).c);ordN++;
+  const note=['Missing Piece Maker order',`Made: ${new Date().toLocaleString()}`,`Piece size: ${b.w.toFixed(2)} x ${b.h.toFixed(2)} mm (${(b.w/25.4).toFixed(3)} x ${(b.h/25.4).toFixed(3)} in)`,
+    `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${{tex:'texture fill',auto:'smooth fill',box:'box art'}[S.mode]}`,
+    '','Sticker colours are as photographed (no print adjustment).','Files: piece-cut.svg (cut file), piece-sticker.png (sticker, 300 dpi), piece.stl (3D print)'].join('\r\n');
+  const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
+  await save(`missing-piece-order-${stamp}.zip`,zipBytes([{name:'order.txt',data:enc.encode(note)},{name:'piece-cut.svg',data:enc.encode(svgText())},{name:'piece-sticker.png',data:png},{name:'piece.stl',data:stlBytes()}]));
+  msg('#m8',`Order package saved. Email it to ${CONFIG.orderEmail}. For another piece, tap the next hole in step 4 and download again.`)});
+if(CONFIG.supplies.length){$('#sSup').hidden=false;const ul=$('#supList');for(const it of CONFIG.supplies){const li=document.createElement('li');const a=document.createElement('a');a.textContent=it.name;if(/^https:\/\//.test(it.url)){a.href=it.url;a.rel='sponsored noopener';a.target='_blank'}li.appendChild(a);ul.appendChild(li)}$('#supNote').textContent=CONFIG.affiliateNote}
+
+window.__mp={S,colourize,textureFill,cardPdf,svgText,stlBytes,sheetPdf,zipBytes,pngBytes,stickerCanvas,runDetect,snapDot,setMode,tryAlign,drawPreview};
+}
+</script>
+</body>
+</html>
