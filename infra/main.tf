@@ -180,11 +180,3 @@ check "paid_mode_ready" {
     error_message = "free_orders = false needs stripe_enabled = true and stripe_price_id set."
   }
 }
-
-/* ---------------------------------------------------------------- Terraform state bucket (created by bootstrap.sh) */
-
-resource "google_storage_bucket_iam_member" "state_planner" {
-  bucket = "${var.project_id}-tfstate"
-  role   = "roles/storage.objectViewer"
-  member = "serviceAccount:${google_service_account.planner.email}"
-}

@@ -50,10 +50,46 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.TERRAFORM_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
       - run: terraform init -input=false -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
-      - run: |
+      # 1. Make sure the (empty) Stripe secrets exist, so their values can be filled in
+      #    before the service is configured to read them.
+      - name: Terraform apply (secrets only)
+        run: |
+          terraform apply -input=false -auto-approve -no-color \
+            -var="project_id=${{ vars.GCP_PROJECT_ID }}" -var="region=${{ vars.GCP_REGION }}" \
+            -target='google_secret_manager_secret.stripe'
+      # 2. Copy the Stripe keys from this environment's GitHub secrets into Secret Manager.
+      #    A new version is added only when the value changed. Unset GitHub secrets are skipped.
+      - name: Sync Stripe secrets
+        working-directory: .
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+        run: |
+          sync() {
+            local name="$1" val="$2" cur
+            if [ -z "$val" ]; then echo "$name: no GitHub secret set, skipped"; return; fi
+            cur="$(gcloud secrets versions access latest --secret="$name" --project="$PROJECT" 2>/dev/null || true)"
+            if [ "$cur" = "$val" ]; then echo "$name: unchanged"; return; fi
+            printf '%s' "$val" | gcloud secrets versions add "$name" --data-file=- --project="$PROJECT" >/dev/null
+            echo "$name: new version added"
+          }
+          sync stripe-secret-key "$STRIPE_SECRET_KEY"
+          sync stripe-webhook-secret "$STRIPE_WEBHOOK_SECRET"
+      # 3. Everything else.
+      - name: Terraform apply
+        run: |
           terraform apply -input=false -auto-approve -no-color \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" -var="region=${{ vars.GCP_REGION }}"
+      - name: Summary
+        run: |
+          {
+            echo "### Order service"
+            echo "- URL: $(terraform output -raw service_url)"
+            echo "- Gmail domain-wide delegation Client ID: $(terraform output -raw gmail_delegation_client_id) (scope https://www.googleapis.com/auth/gmail.send)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   app:
     name: Build and deploy

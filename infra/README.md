@@ -1,50 +1,54 @@
 # Infrastructure and deployment
 
-Everything the order service runs on is defined in Terraform here. Changes reach production only through GitHub Actions.
+Everything is declared in Terraform, and production changes only through GitHub Actions. Nobody runs commands against the service by hand.
 
 ```
-pull request ──► CI: unit tests · docker build · terraform fmt/validate/plan (read-only account)
-merge to main ─► Deploy: tests ─► terraform apply ─► build image ─► deploy to Cloud Run ─► smoke test
+pull request ──► CI: unit tests · docker build · terraform fmt/validate · terraform plan (read-only)
+merge to main ─► Deploy: CI ─► terraform apply ─► sync Stripe secrets ─► build image ─► deploy to Cloud Run ─► smoke test
 ```
 
-* **No keys.** GitHub signs in to Google Cloud with short-lived OIDC tokens (Workload Identity Federation). Google only accepts tokens minted for `brentdemark/missingpiecefit`.
-* **Three accounts, each with only what it needs:**
-  * `gha-planner` is read-only. It's used for pull request plans.
-  * `gha-terraform` applies infrastructure.
-  * `gha-deployer` can only push images and roll out new revisions of the one service.
+## How it fits together
 
-  The last two only work from the GitHub `production` environment, which is limited to `main`.
+| Folder | Holds | Applied by |
+|---|---|---|
+| `bootstrap/` | **Trust only.** The Workload Identity link that lets this repo's workflows sign in to Google Cloud, plus the read-only `gha-planner` and the `gha-terraform` accounts | An owner, once, with `bootstrap.sh` |
+| `.` (this folder) | **Everything that runs.** APIs, the Cloud Run service, the order bucket, Artifact Registry, the Stripe secrets, the runtime account `orders-svc`, and the `gha-deployer` account | The pipeline, on every merge to `main` |
+
+* **No keys anywhere.** GitHub signs in with short-lived OIDC tokens. Google only accepts tokens minted for `brentdemark/missingpiecefit`.
+* **Least privilege:**
+  * The planner is read-only and can run from any branch.
+  * The terraform and deployer accounts only work from jobs in the GitHub `production` environment, which is limited to `main`.
+  * The deployer can only push images and roll out new revisions of this one service.
 * **Who owns what.** Terraform owns all configuration. The pipeline owns which image is running, so Terraform ignores the image field.
-* **Settings are code.** Turning on paid orders, for example, is an edit to `settings.auto.tfvars` and goes through a pull request.
-* **Secret values** (the Stripe keys) never go in Terraform or git. Terraform creates empty secrets; you add the values with `gcloud`, once.
+* **Settings are code.** Turning on paid orders is an edit to `settings.auto.tfvars` and goes through a pull request.
+* **Stripe keys are GitHub secrets.** They're stored on the `production` environment. The pipeline copies them into Secret Manager and adds a version only when a value changes. They never appear in git or in Terraform state.
 
 | Resource | What it's for |
 |---|---|
 | Cloud Run `missingpiece-orders` | The service. Scales to zero, at most 2 instances, 256 MiB |
-| Artifact Registry `missingpiece` | Container images. Keeps the 5 newest, which stays inside the free 0.5 GB |
+| Artifact Registry `missingpiece` | Container images. Keeps the 5 newest, which stays within the free 0.5 GB |
 | Bucket `<project>-orders` | Order files. Private, and files are deleted after 7 years |
-| Bucket `<project>-tfstate` | Terraform state, versioned. Created by bootstrap |
+| Bucket `<project>-tfstate` | Terraform state for both folders, versioned. Created by `bootstrap.sh` |
 | Secret Manager | `stripe-secret-key`, `stripe-webhook-secret` |
-| Service account `orders-svc` | What the service runs as. Can write order files, read the Stripe secrets, and sign its own Gmail token |
 
-## One-time bootstrap
+## One-time setup
 
 1. **Project and billing.** In console.cloud.google.com, signed in as brent.demark@integralfunction.com:
    1. Create a project.
    2. Link billing.
    3. Under Billing > Budgets & alerts, add a **$5 budget** with email alerts.
-2. **Run the bootstrap.** Open Cloud Shell, which already has `terraform` and `gcloud`, and run:
+2. **Trust (the only command you run).** In Cloud Shell:
    ```
    gcloud config set project YOUR_PROJECT_ID
    git clone https://github.com/brentdemark/missingpiecefit.git
-   cd missingpiecefit/infra && ./bootstrap.sh
+   cd missingpiecefit/infra/bootstrap && ./bootstrap.sh
    ```
-   It creates the state bucket and runs the first `terraform apply` as you, the owner. Type `yes` at the plan. From then on, all changes go through the pipeline.
-3. **GitHub variables.** Go to Settings > Secrets and variables > Actions > **Variables** and add the six values bootstrap printed. They're identifiers, not secrets.
-4. **GitHub environment.** Go to Settings > Environments > New environment **`production`**. Set Deployment branches to **Selected branches: `main`**. If you want to approve each production change by hand, also add yourself as a required reviewer.
-5. **Workspace mail permission.** Go to admin.google.com > Security > Access and data control > API controls > **Manage domain-wide delegation** > Add new. Enter the Client ID bootstrap printed, with scope `https://www.googleapis.com/auth/gmail.send`.
-6. **First deploy.** Go to Actions > **Deploy** > Run workflow. This replaces the placeholder container with the real service.
-7. **Connect the website.** In `index.html`, set `CONFIG.orderApi` to the service URL.
+   Review the plan and type `yes`. It creates the state bucket, the GitHub link, and the two pipeline accounts, nothing else.
+3. **GitHub environment.** Go to Settings > Environments > New environment **`production`**. Under Deployment branches, choose Selected branches and add `main`. If you want to approve each production change, also add yourself as a required reviewer.
+4. **GitHub variables.** Go to Settings > Secrets and variables > Actions > **Variables** and add the six values `bootstrap.sh` printed. They're identifiers, not secrets.
+5. **First deploy.** Go to Actions > **Deploy** > Run workflow. This first run creates the whole service. Its summary shows the service URL and the Gmail Client ID.
+6. **Workspace mail permission.** Go to admin.google.com > Security > Access and data control > API controls > **Manage domain-wide delegation** > Add new. Enter the Client ID from the run summary, with scope `https://www.googleapis.com/auth/gmail.send`.
+7. **Connect the website.** Open a pull request that sets `CONFIG.orderApi` in `index.html` to the service URL, then merge it.
 
 ## Switching to paid orders
 
@@ -53,20 +57,15 @@ merge to main ─► Deploy: tests ─► terraform apply ─► build image ─
    * the **price ID** of the $3 piece
    * the **shipping rate ID** for $2 USPS mail
    * a **webhook endpoint** at `<service URL>/api/stripe-webhook`, subscribed to `checkout.session.completed` and `checkout.session.async_payment_succeeded`. Copy its signing secret.
-2. **Add the secret values.** This is the only manual step, so they never touch git. In Cloud Shell, run:
-   ```
-   printf '%s' 'rk_live_...' | gcloud secrets versions add stripe-secret-key --data-file=-
-   printf '%s' 'whsec_...'   | gcloud secrets versions add stripe-webhook-secret --data-file=-
-   ```
-3. **Open a pull request.** In `infra/settings.auto.tfvars`, set `free_orders = false`, `stripe_enabled = true`, and the price and shipping IDs. In `index.html`, set `freeLeft:false`.
-4. **Check and merge.** Review the plan in the PR checks, then merge.
+2. **Add the GitHub secrets.** Go to Settings > Environments > `production` > **Environment secrets** and add `STRIPE_SECRET_KEY` (the restricted key) and `STRIPE_WEBHOOK_SECRET`.
+3. **Open a pull request.**
+   * In `infra/settings.auto.tfvars`, set `free_orders = false`, `stripe_enabled = true`, and the price and shipping IDs.
+   * In `index.html`, set `freeLeft:false`.
 
-To rotate a Stripe key, add a new secret version as in step 2. Then run the Deploy workflow, so a new revision picks up `latest`.
+   Review the plan in the PR checks, then merge.
 
-## Running Terraform by hand
+**Rotating a key:** update the GitHub secret, then go to Actions > Deploy > Run workflow. The pipeline adds the new version, and the new revision picks it up.
 
-Normally you don't. If you need to, Cloud Shell works:
-```
-cd infra && terraform init -backend-config="bucket=YOUR_PROJECT_ID-tfstate"
-terraform plan -var="project_id=YOUR_PROJECT_ID"
-```
+## Changing the trust setup
+
+Changing `bootstrap/` is rare; you'd only do it to rename the repo or change what the pipeline accounts can do. It's the one thing that needs an owner: re-run `bootstrap.sh` in Cloud Shell, which shows a plan before changing anything.
