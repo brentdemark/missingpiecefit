@@ -11,7 +11,7 @@ Everything runs in the browser in a single `index.html`; there is no server and 
 Edit the `CONFIG` block near the top of the script in `index.html`:
 
 - `orderEmail`: where made-to-order packages are emailed
-- `freeLeft`: `true` while the first 10 customers are free, `false` after
+- `freeLeft`: `true` while made-to-order pieces are free during the beta, `false` when you start charging
 - `price`: the price line shown once pieces are paid
 - `supplies`: optional list of `{name, url}` supply links (shown only when not empty)
 

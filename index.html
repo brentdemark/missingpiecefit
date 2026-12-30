@@ -286,8 +286,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
 /* ---------- site settings: edit these ---------- */
 const CONFIG={
   orderEmail:'orders@missingpiece.fit',
-  freeLeft:true,                 // set to false once the first 10 free customers are served
-  price:'$5 per piece, plus shipping',
+  freeLeft:true,                 // free during beta; set to false when you start charging
+  price:'$3 per piece, plus $2 shipping and handling per order',
   supplies:[],                   // e.g. {name:'Glossy inkjet sticker paper',url:'https://...'}
   affiliateNote:'Some of these are affiliate links: buying through them supports the site at no extra cost to you.'
 };
@@ -787,7 +787,7 @@ const _dp=drawPreview;drawPreview=function(){_dp();colPreview()};
 
 /* ---------- order package ---------- */
 $('#ordEmail').textContent=CONFIG.orderEmail;
-$('#priceLine').innerHTML=CONFIG.freeLeft?'<b>Free for the first 10 customers</b>, including shipping, in exchange for feedback. After that it will be '+CONFIG.price.replace(/[<>&]/g,'')+'.':'<b>'+CONFIG.price.replace(/[<>&]/g,'')+'.</b>';
+$('#priceLine').innerHTML=CONFIG.freeLeft?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+CONFIG.price.replace(/[<>&]/g,'')+'.':'<b>'+CONFIG.price.replace(/[<>&]/g,'')+'.</b>';
 $('#ordMail').href='mailto:'+CONFIG.orderEmail+'?subject='+encodeURIComponent('Missing piece order')+'&body='+encodeURIComponent('Hi,\n\nMy order package is attached.\n\nName:\nMailing address:\nNumber of pieces:\nAnything I should know:\n');
 $('#ordCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(CONFIG.orderEmail);toast('Email address copied')}catch(e){toast(CONFIG.orderEmail)}});
 let ordN=0;
