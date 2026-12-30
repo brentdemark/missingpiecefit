@@ -26,6 +26,26 @@ if ! gcloud storage buckets describe "$STATE" >/dev/null 2>&1; then
   gcloud storage buckets update "$STATE" --versioning
 fi
 
+# Cloud Shell no longer ships Terraform (its `terraform` is a stub that only prints install
+# instructions), so install a pinned release into ~/.local/bin, which persists in Cloud Shell.
+TF_VERSION="1.10.5"
+real_tf() { terraform version -json 2>/dev/null | grep -q '"terraform_version"'; }
+if ! real_tf; then
+  echo "== Installing Terraform $TF_VERSION into ~/.local/bin"
+  ARCH="$(dpkg --print-architecture 2>/dev/null || echo amd64)"
+  ZIP="terraform_${TF_VERSION}_linux_${ARCH}.zip"
+  TMP="$(mktemp -d)"
+  curl -fsSL -o "$TMP/$ZIP" "https://releases.hashicorp.com/terraform/${TF_VERSION}/${ZIP}"
+  curl -fsSL -o "$TMP/SHA256SUMS" "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_SHA256SUMS"
+  (cd "$TMP" && grep " ${ZIP}\$" SHA256SUMS | sha256sum -c -)
+  mkdir -p "$HOME/.local/bin"
+  unzip -o -q "$TMP/$ZIP" terraform -d "$HOME/.local/bin"
+  rm -rf "$TMP"
+  export PATH="$HOME/.local/bin:$PATH"
+  real_tf || { echo "Terraform install failed"; exit 1; }
+fi
+terraform version | head -1
+
 terraform init -input=false -backend-config="bucket=${PROJECT}-tfstate"
 terraform apply -input=false -var="project_id=${PROJECT}" -var="region=${REGION}"
 
