@@ -1,0 +1,85 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "infra/**"
+      - ".github/workflows/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One production change at a time; never cancel one halfway.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  SERVICE: missingpiece-orders
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  infra:
+    name: Terraform apply
+    needs: ci
+    # Skipped until bootstrap is done and the repository variables exist.
+    if: vars.WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TERRAFORM_SA }}
+      - run: terraform init -input=false -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
+      - run: |
+          terraform apply -input=false -auto-approve -no-color \
+            -var="project_id=${{ vars.GCP_PROJECT_ID }}" -var="region=${{ vars.GCP_REGION }}"
+
+  app:
+    name: Build and deploy
+    needs: infra
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and push image
+        run: |
+          IMAGE="${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/missingpiece/orders:${GITHUB_SHA}"
+          gcloud auth configure-docker "${{ vars.GCP_REGION }}-docker.pkg.dev" --quiet
+          docker build -t "$IMAGE" server
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Deploy new revision
+        run: |
+          gcloud run deploy "$SERVICE" --image="$IMAGE" --region="${{ vars.GCP_REGION }}" \
+            --project="${{ vars.GCP_PROJECT_ID }}" --quiet
+      - name: Smoke test
+        run: |
+          URL="$(gcloud run services describe "$SERVICE" --region="${{ vars.GCP_REGION }}" --project="${{ vars.GCP_PROJECT_ID }}" --format='value(status.url)')"
+          for i in 1 2 3 4 5; do curl -fsS "$URL/healthz" && break || sleep 5; done
+          curl -fsS "$URL/api/config"
+          echo "Deployed $IMAGE to $URL" >> "$GITHUB_STEP_SUMMARY"
