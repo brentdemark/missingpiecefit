@@ -13,6 +13,7 @@ Edit the `CONFIG` block near the top of the script in `index.html`:
 - `orderEmail`: where made-to-order packages are emailed
 - `freeLeft`: `true` while made-to-order pieces are free during the beta, `false` when you start charging
 - `price`: the price line shown once pieces are paid
+- `payLink`: the live Stripe Payment Link; its Pay button appears only when `freeLeft` is `false`
 - `supplies`: optional list of `{name, url}` supply links (shown only when not empty)
 
 ## Hosting

@@ -20,6 +20,7 @@
 :root{color-scheme:light dark;--felt:light-dark(#1f5a42,#12372a);--felt2:light-dark(#2a6b50,#1a4636);--card:light-dark(#ffffff,#18211d);--ink:light-dark(#17201b,#e9efe9);--mute:light-dark(#5a665f,#9fb0a6);--line:light-dark(#dde4df,#2c3a33);--acc:#ffcc2e;--acc-ink:#1d1a05;--bad:light-dark(#b3261e,#ff8a80);--soft:light-dark(#f2f6f3,#1f2b25)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
 h1,h2{line-height:1.08;text-wrap:balance;margin:0}
 button,input,select{font:inherit}
@@ -225,10 +226,11 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
       <p id="priceLine"></p>
       <ol class="tips">
         <li>Finish steps 2 to 6 for each missing piece, then tap <b>Download order package</b>. It holds everything I need: the cut file, the sticker, and the piece's size.</li>
-        <li>Email the package to <b id="ordEmail">orders@missingpiece.fit</b> with your name and mailing address. One email can hold several pieces.</li>
+        <li id="payStep" hidden><a id="payBtn" href="#" target="_blank" rel="noopener">Pay securely with Stripe</a>: choose how many pieces at checkout and enter your shipping address there.</li>
+        <li><span id="emailFree">Email the package to <b id="ordEmail">orders@missingpiece.fit</b> with your name and mailing address. One email can hold several pieces.</span><span id="emailPaid" hidden>Email the package to <b>orders@missingpiece.fit</b> from, or mentioning, the email address you paid with. One email can hold several pieces.</span></li>
         <li>I'll reply to confirm, make the piece, and mail it to you.</li>
       </ol>
-      <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
+      <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn main" id="payBtn2" href="#" target="_blank" rel="noopener" style="text-decoration:none" hidden>Pay for pieces</a><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
       <p class="msg" id="m8"></p>
       <p class="hint">If a sticker I made doesn’t match your puzzle, email a photo of the piece in the puzzle and I’ll print a corrected one.</p>
       <p class="hint">Please only send pieces from puzzles you own. When yours arrives, a photo of it in the puzzle would be hugely appreciated: it helps me improve the app.</p>
@@ -288,6 +290,7 @@ const CONFIG={
   orderEmail:'orders@missingpiece.fit',
   freeLeft:true,                 // free during beta; set to false when you start charging
   price:'$3 per piece, plus $2 shipping and handling per order',
+  payLink:'https://buy.stripe.com/5kQ7sKgqM8PQdXzcFGfAc00', // live Stripe Payment Link, used once freeLeft is false
   supplies:[],                   // e.g. {name:'Glossy inkjet sticker paper',url:'https://...'}
   affiliateNote:'Some of these are affiliate links: buying through them supports the site at no extra cost to you.'
 };
@@ -788,6 +791,7 @@ const _dp=drawPreview;drawPreview=function(){_dp();colPreview()};
 /* ---------- order package ---------- */
 $('#ordEmail').textContent=CONFIG.orderEmail;
 $('#priceLine').innerHTML=CONFIG.freeLeft?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+CONFIG.price.replace(/[<>&]/g,'')+'.':'<b>'+CONFIG.price.replace(/[<>&]/g,'')+'.</b>';
+if(!CONFIG.freeLeft&&/^https:\/\/buy\.stripe\.com\//.test(CONFIG.payLink)){for(const id of ['#payBtn','#payBtn2'])$(id).href=CONFIG.payLink;$('#payStep').hidden=false;$('#payBtn2').hidden=false;$('#emailFree').hidden=true;$('#emailPaid').hidden=false}
 $('#ordMail').href='mailto:'+CONFIG.orderEmail+'?subject='+encodeURIComponent('Missing piece order')+'&body='+encodeURIComponent('Hi,\n\nMy order package is attached.\n\nName:\nMailing address:\nNumber of pieces:\nAnything I should know:\n');
 $('#ordCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(CONFIG.orderEmail);toast('Email address copied')}catch(e){toast(CONFIG.orderEmail)}});
 let ordN=0;
