@@ -2,6 +2,6 @@
 free_orders    = true
 stripe_enabled = false
 
-# Fill these in when switching to paid orders (see infra/README.md).
-stripe_price_id         = ""
-stripe_shipping_rate_id = ""
+# Live Stripe ids ($3 piece, $2 USPS mail). Used once free_orders = false.
+stripe_price_id         = "price_1UsCYxA3n4INJSXwLBCY6pR1"
+stripe_shipping_rate_id = "shr_1UsCYzA3n4INJSXwKLteEH5t"
