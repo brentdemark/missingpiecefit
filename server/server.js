@@ -1,0 +1,406 @@
+// Missing Piece Maker order service.
+// Runs on Google Cloud Run. No npm dependencies: it talks to Google Cloud Storage,
+// Gmail and Stripe over their REST APIs using Node's built-in fetch and crypto.
+//
+// Routes
+//   GET  /api/config          -> { free, maxPieces }  (lets the site know which mode is on)
+//   POST /api/orders          -> stores the piece files, then either
+//                                  free mode: emails the order and returns { ok, id }
+//                                  paid mode: returns { url } of a Stripe Checkout page
+//   POST /api/stripe-webhook  -> on checkout.session.completed, marks the order paid and emails it
+//   GET  /healthz
+
+'use strict';
+const http = require('http');
+const crypto = require('crypto');
+
+const MAX_BODY = 12 * 1024 * 1024; // whole request
+const MAX_PIECES = 10;
+const MAX_QTY = 10;
+const MAX_FILE = 4 * 1024 * 1024;  // per decoded file
+
+function envConfig(env) {
+  return {
+    bucket: env.BUCKET,
+    siteUrl: (env.SITE_URL || 'https://missingpiece.fit').replace(/\/$/, ''),
+    origins: (env.ALLOWED_ORIGINS || 'https://missingpiece.fit,https://www.missingpiece.fit').split(',').map(s => s.trim()).filter(Boolean),
+    free: String(env.FREE_ORDERS || 'true').toLowerCase() === 'true',
+    stripeKey: env.STRIPE_SECRET_KEY || '',
+    webhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
+    priceId: env.PRICE_ID || '',
+    shippingRateId: env.SHIPPING_RATE_ID || '',
+    mailUser: env.MAIL_USER || '',                    // Workspace user the service sends as
+    mailFrom: env.MAIL_FROM || 'Missing Piece Maker <orders@missingpiece.fit>',
+    ordersTo: env.ORDERS_TO || 'orders@missingpiece.fit',
+    serviceAccount: env.SERVICE_ACCOUNT || '',        // optional; read from metadata server if empty
+    ordersPerHour: +(env.ORDERS_PER_HOUR || 10),
+  };
+}
+
+/* ------------------------------------------------------------------ helpers */
+
+const EMAIL_RE = /^[^\s@<>()",;:\\]+@[^\s@<>()",;:\\]+\.[a-z]{2,}$/i;
+const oneLine = (s, max = 200) => String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max);
+const multiLine = (s, max = 2000) => String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+
+function newOrderId(now) {
+  const d = new Date(now);
+  const ymd = d.toISOString().slice(2, 10).replace(/-/g, '');
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let r = '';
+  for (const b of crypto.randomBytes(5)) r += alphabet[b % alphabet.length];
+  return `MP-${ymd}-${r}`;
+}
+
+function b64decode(s, label) {
+  if (typeof s !== 'string' || !/^[A-Za-z0-9+/=\s]*$/.test(s)) throw new HttpError(400, `${label} is not valid base64`);
+  const buf = Buffer.from(s, 'base64');
+  if (!buf.length) throw new HttpError(400, `${label} is empty`);
+  if (buf.length > MAX_FILE) throw new HttpError(413, `${label} is too large`);
+  return buf;
+}
+
+class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+function validateOrder(body, free) {
+  if (!body || typeof body !== 'object') throw new HttpError(400, 'Bad request');
+  if (body.website) throw new HttpError(400, 'Bad request'); // honeypot field, humans leave it empty
+  const email = oneLine(body.email, 120);
+  if (!EMAIL_RE.test(email)) throw new HttpError(400, 'Please enter a valid email address.');
+  const pieces = Array.isArray(body.pieces) ? body.pieces : [];
+  if (!pieces.length) throw new HttpError(400, 'Add at least one piece to the order.');
+  if (pieces.length > MAX_PIECES) throw new HttpError(400, `At most ${MAX_PIECES} different pieces per order.`);
+  const out = { email, note: multiLine(body.note, 1500), pieces: [] };
+  pieces.forEach((p, i) => {
+    const n = i + 1;
+    const qty = Math.round(+p.qty || 1);
+    if (!(qty >= 1 && qty <= MAX_QTY)) throw new HttpError(400, `Piece ${n}: quantity must be 1 to ${MAX_QTY}.`);
+    const svg = b64decode(p.svg, `Piece ${n} cut file`);
+    const png = b64decode(p.png, `Piece ${n} sticker`);
+    const stl = b64decode(p.stl, `Piece ${n} 3D file`);
+    const svgHead = svg.subarray(0, 200).toString('utf8').trimStart();
+    if (!/^(<\?xml|<svg)/.test(svgHead)) throw new HttpError(400, `Piece ${n} cut file is not an SVG.`);
+    if (png.readUInt32BE(0) !== 0x89504e47) throw new HttpError(400, `Piece ${n} sticker is not a PNG.`);
+    if (stl.length < 84) throw new HttpError(400, `Piece ${n} 3D file is not an STL.`);
+    out.pieces.push({ n, qty, info: multiLine(p.info, 1000), files: { svg, png, stl } });
+  });
+  out.totalPieces = out.pieces.reduce((a, p) => a + p.qty, 0);
+  if (out.totalPieces > MAX_PIECES * 2) throw new HttpError(400, 'That is a lot of pieces! Please email me for large orders.');
+  if (free) {
+    const a = body.address || {};
+    out.name = oneLine(body.name, 100);
+    out.address = { line1: oneLine(a.line1, 120), line2: oneLine(a.line2, 120), city: oneLine(a.city, 80), state: oneLine(a.state, 30), zip: oneLine(a.zip, 12) };
+    if (!out.name) throw new HttpError(400, 'Please enter your name.');
+    if (!out.address.line1 || !out.address.city || !out.address.state) throw new HttpError(400, 'Please enter your full mailing address.');
+    if (!/^\d{5}(-\d{4})?$/.test(out.address.zip)) throw new HttpError(400, 'Please enter a 5-digit ZIP code.');
+  }
+  return out;
+}
+
+function formatAddress(name, a) {
+  if (!a) return '';
+  return [name, a.line1, a.line2, [a.city, [a.state, a.postal_code || a.zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), a.country && a.country !== 'US' ? a.country : '']
+    .filter(Boolean).join('\n');
+}
+
+/* ------------------------------------------------------------------ MIME */
+
+function encHeader(s) { return /^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s).toString('base64')}?=`; }
+function wrap76(b64) { return b64.replace(/.{1,76}/g, '$&\r\n'); }
+
+function buildMime({ from, to, replyTo, subject, text, attachments = [] }) {
+  const boundary = 'mp_' + crypto.randomBytes(12).toString('hex');
+  const head = [
+    `From: ${from}`, `To: ${to}`, replyTo ? `Reply-To: ${replyTo}` : null,
+    `Subject: ${encHeader(subject)}`, 'MIME-Version: 1.0',
+  ].filter(Boolean);
+  if (!attachments.length) {
+    return [...head, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(Buffer.from(text).toString('base64'))].join('\r\n');
+  }
+  const parts = [`--${boundary}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', wrap76(Buffer.from(text).toString('base64'))];
+  for (const a of attachments) {
+    parts.push(`--${boundary}`, `Content-Type: ${a.type}; name="${a.name}"`, 'Content-Transfer-Encoding: base64',
+      `Content-Disposition: attachment; filename="${a.name}"`, '', wrap76(Buffer.from(a.data).toString('base64')));
+  }
+  parts.push(`--${boundary}--`, '');
+  return [...head, `Content-Type: multipart/mixed; boundary="${boundary}"`, '', ...parts].join('\r\n');
+}
+
+/* ------------------------------------------------------------------ Google + Stripe clients */
+
+function makeClients(cfg, fetchFn, now) {
+  const META = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default';
+  let tok = null, saEmail = cfg.serviceAccount, mailTok = null;
+
+  async function check(res, what) {
+    if (res.ok) return res;
+    const body = await res.text().catch(() => '');
+    throw new Error(`${what} failed: ${res.status} ${body.slice(0, 500)}`);
+  }
+  async function token() {
+    if (tok && tok.exp > now() + 60e3) return tok.value;
+    const r = await check(await fetchFn(`${META}/token`, { headers: { 'Metadata-Flavor': 'Google' } }), 'metadata token');
+    const j = await r.json();
+    tok = { value: j.access_token, exp: now() + j.expires_in * 1000 };
+    return tok.value;
+  }
+  async function serviceAccount() {
+    if (saEmail) return saEmail;
+    const r = await check(await fetchFn(`${META}/email`, { headers: { 'Metadata-Flavor': 'Google' } }), 'metadata email');
+    saEmail = (await r.text()).trim();
+    return saEmail;
+  }
+
+  const gcs = {
+    async put(name, data, type) {
+      const url = `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(cfg.bucket)}/o?uploadType=media&name=${encodeURIComponent(name)}`;
+      await check(await fetchFn(url, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': type }, body: data }), `upload ${name}`);
+    },
+    async get(name) {
+      const url = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(cfg.bucket)}/o/${encodeURIComponent(name)}?alt=media`;
+      const r = await fetchFn(url, { headers: { Authorization: `Bearer ${await token()}` } });
+      if (r.status === 404) return null;
+      await check(r, `download ${name}`);
+      return Buffer.from(await r.arrayBuffer());
+    },
+  };
+
+  // Gmail through domain-wide delegation, without any key file: the service account asks
+  // IAM to sign a JWT for MAIL_USER, then trades it for a gmail.send token.
+  async function gmailToken() {
+    if (mailTok && mailTok.exp > now() + 60e3) return mailTok.value;
+    const sa = await serviceAccount();
+    const iat = Math.floor(now() / 1000);
+    const payload = JSON.stringify({ iss: sa, sub: cfg.mailUser, scope: 'https://www.googleapis.com/auth/gmail.send', aud: 'https://oauth2.googleapis.com/token', iat, exp: iat + 3600 });
+    const r1 = await check(await fetchFn(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(sa)}:signJwt`, {
+      method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ payload }),
+    }), 'signJwt');
+    const { signedJwt } = await r1.json();
+    const r2 = await check(await fetchFn('https://oauth2.googleapis.com/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: signedJwt }).toString(),
+    }), 'gmail token (is domain-wide delegation set up?)');
+    const j = await r2.json();
+    mailTok = { value: j.access_token, exp: now() + (j.expires_in || 3600) * 1000 };
+    return mailTok.value;
+  }
+  const mail = {
+    async send(msg) {
+      const raw = Buffer.from(buildMime(msg)).toString('base64url');
+      await check(await fetchFn('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST', headers: { Authorization: `Bearer ${await gmailToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ raw }),
+      }), 'gmail send');
+    },
+  };
+
+  const stripe = {
+    async createCheckout(order) {
+      const p = new URLSearchParams();
+      p.set('mode', 'payment');
+      p.set('line_items[0][price]', cfg.priceId);
+      p.set('line_items[0][quantity]', String(order.totalPieces));
+      p.set('shipping_address_collection[allowed_countries][0]', 'US');
+      if (cfg.shippingRateId) p.set('shipping_options[0][shipping_rate]', cfg.shippingRateId);
+      p.set('automatic_tax[enabled]', 'true');
+      p.set('customer_email', order.email);
+      p.set('client_reference_id', order.id);
+      p.set('metadata[order_id]', order.id);
+      p.set('payment_intent_data[metadata][order_id]', order.id);
+      p.set('success_url', `${cfg.siteUrl}/?order=paid&id=${encodeURIComponent(order.id)}#s8`);
+      p.set('cancel_url', `${cfg.siteUrl}/?order=cancelled#s8`);
+      const r = await check(await fetchFn('https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST', headers: { Authorization: `Bearer ${cfg.stripeKey}`, 'Content-Type': 'application/x-www-form-urlencoded', 'Idempotency-Key': `checkout-${order.id}` },
+        body: p.toString(),
+      }), 'stripe checkout');
+      return r.json();
+    },
+  };
+
+  return { gcs, mail, stripe };
+}
+
+function verifyStripeSignature(raw, header, secret, nowMs, tolerance = 300) {
+  if (!header || !secret) return false;
+  const parts = Object.create(null); const sigs = [];
+  for (const kv of String(header).split(',')) {
+    const i = kv.indexOf('='); if (i < 0) continue;
+    const k = kv.slice(0, i).trim(), v = kv.slice(i + 1).trim();
+    if (k === 'v1') sigs.push(v); else parts[k] = v;
+  }
+  const t = +parts.t;
+  if (!t || !sigs.length || Math.abs(nowMs / 1000 - t) > tolerance) return false;
+  const expected = crypto.createHmac('sha256', secret).update(`${t}.`).update(raw).digest();
+  return sigs.some(s => { const b = Buffer.from(s, 'hex'); return b.length === expected.length && crypto.timingSafeEqual(b, expected); });
+}
+
+/* ------------------------------------------------------------------ app */
+
+function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now = Date.now, log = console } = {}) {
+  const cfg = envConfig(env);
+  const { gcs, mail, stripe } = makeClients(cfg, fetchFn, now);
+  const hits = new Map();
+
+  function rateLimited(ip) {
+    const t = now(), list = (hits.get(ip) || []).filter(x => t - x < 3600e3);
+    list.push(t); hits.set(ip, list);
+    if (hits.size > 5000) hits.clear();
+    return list.length > cfg.ordersPerHour;
+  }
+
+  function pieceSummary(order) {
+    return order.pieces.map(p => `Piece ${p.n}: ${p.qty} cop${p.qty === 1 ? 'y' : 'ies'}\n${p.info.split('\n').map(l => '  ' + l).join('\n')}`).join('\n\n');
+  }
+
+  async function loadAttachments(order) {
+    const files = [];
+    for (const p of order.pieces) {
+      for (const [ext, type] of [['svg', 'image/svg+xml'], ['png', 'image/png'], ['stl', 'model/stl']]) {
+        const name = `${order.id}/piece-${p.n}.${ext}`;
+        const data = await gcs.get(`orders/${name}`);
+        if (data) files.push({ name: `${order.id}-piece-${p.n}.${ext}`, type, data });
+      }
+    }
+    return files;
+  }
+
+  async function emailOrder(order, shipText) {
+    const paid = order.status === 'paid';
+    const lines = [
+      `Order ${order.id} (${paid ? 'paid' : 'free beta order'})`,
+      `Placed: ${new Date(order.created).toLocaleString('en-US', { timeZone: 'America/Chicago' })} Central`,
+      `Customer: ${order.email}`,
+      paid && order.amountTotal != null ? `Charged: $${(order.amountTotal / 100).toFixed(2)} (Stripe session ${order.stripeSession})` : null,
+      '', 'Ship to:', shipText || '(no address)', '',
+      `Pieces: ${order.totalPieces} in total`, '', pieceSummary(order),
+      order.note ? `\nNote from customer:\n${order.note}` : null,
+      '', 'Files are attached: piece-N.svg (cut), piece-N.png (sticker, 300 dpi, unadjusted colors), piece-N.stl (3D print).',
+    ].filter(x => x != null);
+    await mail.send({
+      from: cfg.mailFrom, to: cfg.ordersTo, replyTo: order.email,
+      subject: `New order ${order.id}: ${order.totalPieces} piece${order.totalPieces === 1 ? '' : 's'}${paid ? ' (paid)' : ''}`,
+      text: lines.join('\n'), attachments: await loadAttachments(order),
+    });
+    const thanks = [
+      `Thanks for your order! Your order number is ${order.id}.`, '',
+      `I'll make ${order.totalPieces === 1 ? 'your piece' : `your ${order.totalPieces} pieces`} and mail ${order.totalPieces === 1 ? 'it' : 'them'} to:`, '', shipText || '', '',
+      'It usually takes about a week to make and mail. If anything looks wrong, or you have a question, just reply to this email.', '',
+      'When your piece arrives, a photo of it in the puzzle would be hugely appreciated.', '',
+      'Brent', 'Missing Piece Maker', cfg.siteUrl,
+    ];
+    try {
+      await mail.send({ from: cfg.mailFrom, to: order.email, subject: `Your missing piece order ${order.id}`, text: thanks.join('\n') });
+    } catch (e) { log.error('customer confirmation failed', order.id, e.message); }
+  }
+
+  async function handleOrder(body, ip) {
+    if (rateLimited(ip)) throw new HttpError(429, 'Too many orders from here. Please try again later or email me.');
+    const free = cfg.free;
+    if (!free && (!cfg.stripeKey || !cfg.priceId)) throw new HttpError(503, 'Payments are not set up yet. Please email your order.');
+    const v = validateOrder(body, free);
+    const id = newOrderId(now());
+    const order = {
+      id, created: new Date(now()).toISOString(), status: free ? 'received' : 'awaiting_payment',
+      email: v.email, name: v.name || '', address: v.address || null, note: v.note, totalPieces: v.totalPieces,
+      pieces: v.pieces.map(p => ({ n: p.n, qty: p.qty, info: p.info })),
+    };
+    for (const p of v.pieces) {
+      await gcs.put(`orders/${id}/piece-${p.n}.svg`, p.files.svg, 'image/svg+xml');
+      await gcs.put(`orders/${id}/piece-${p.n}.png`, p.files.png, 'image/png');
+      await gcs.put(`orders/${id}/piece-${p.n}.stl`, p.files.stl, 'model/stl');
+    }
+    if (free) {
+      await gcs.put(`orders/${id}/order.json`, JSON.stringify(order, null, 2), 'application/json');
+      await emailOrder(order, formatAddress(order.name, order.address));
+      log.info('free order', id, order.totalPieces);
+      return { ok: true, id };
+    }
+    const session = await stripe.createCheckout(order);
+    order.stripeSession = session.id;
+    await gcs.put(`orders/${id}/order.json`, JSON.stringify(order, null, 2), 'application/json');
+    log.info('checkout created', id, session.id);
+    return { ok: true, id, url: session.url };
+  }
+
+  async function handleWebhook(raw, sig) {
+    if (!verifyStripeSignature(raw, sig, cfg.webhookSecret, now())) throw new HttpError(400, 'Bad signature');
+    const event = JSON.parse(raw.toString('utf8'));
+    if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') return { received: true };
+    const s = event.data && event.data.object || {};
+    if (s.payment_status && s.payment_status !== 'paid') return { received: true }; // async methods finish later
+    const id = (s.metadata && s.metadata.order_id) || s.client_reference_id;
+    if (!/^MP-\d{6}-[A-Z0-9]{5}$/.test(id || '')) { log.warn('webhook without order id', s.id); return { received: true }; }
+    const buf = await gcs.get(`orders/${id}/order.json`);
+    if (!buf) { log.error('webhook for unknown order', id); return { received: true }; }
+    const order = JSON.parse(buf.toString('utf8'));
+    if (order.status === 'paid') return { received: true }; // Stripe retried; already handled
+    const ship = (s.collected_information && s.collected_information.shipping_details) || s.shipping_details || {};
+    const cust = s.customer_details || {};
+    order.status = 'paid';
+    order.paidAt = new Date(now()).toISOString();
+    order.amountTotal = s.amount_total;
+    order.stripeSession = s.id;
+    order.name = ship.name || cust.name || '';
+    order.address = ship.address || cust.address || null;
+    if (cust.email) order.email = cust.email;
+    await emailOrder(order, formatAddress(order.name, order.address));
+    await gcs.put(`orders/${id}/order.json`, JSON.stringify(order, null, 2), 'application/json');
+    log.info('paid order', id);
+    return { received: true };
+  }
+
+  function cors(req, res) {
+    const o = req.headers.origin;
+    if (o && cfg.origins.includes(o)) {
+      res.setHeader('Access-Control-Allow-Origin', o);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Max-Age', '3600');
+    }
+  }
+  function send(res, status, obj) {
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(obj));
+  }
+  function readBody(req) {
+    return new Promise((resolve, reject) => {
+      const chunks = []; let size = 0;
+      req.on('data', c => { size += c.length; if (size > MAX_BODY) { reject(new HttpError(413, 'Order is too large.')); req.destroy(); } else chunks.push(c); });
+      req.on('end', () => resolve(Buffer.concat(chunks)));
+      req.on('error', reject);
+    });
+  }
+
+  return async function app(req, res) {
+    try {
+      cors(req, res);
+      const path = (req.url || '/').split('?')[0];
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+      if (req.method === 'GET' && path === '/healthz') return send(res, 200, { ok: true });
+      if (req.method === 'GET' && path === '/api/config') return send(res, 200, { free: cfg.free, maxPieces: MAX_PIECES, maxQty: MAX_QTY });
+      if (req.method === 'POST' && path === '/api/orders') {
+        if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
+        const raw = await readBody(req);
+        let body; try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        return send(res, 200, await handleOrder(body, ip));
+      }
+      if (req.method === 'POST' && path === '/api/stripe-webhook') {
+        const raw = await readBody(req);
+        return send(res, 200, await handleWebhook(raw, req.headers['stripe-signature']));
+      }
+      return send(res, 404, { error: 'Not found' });
+    } catch (e) {
+      if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+      log.error(e && e.stack || e);
+      return send(res, 500, { error: 'Something went wrong on my end. Please try again, or email your order instead.' });
+    }
+  };
+}
+
+module.exports = { createApp, verifyStripeSignature, buildMime, validateOrder, envConfig };
+
+if (require.main === module) {
+  const port = +process.env.PORT || 8080;
+  http.createServer(createApp()).listen(port, () => console.log(`order service listening on ${port}`));
+}

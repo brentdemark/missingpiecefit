@@ -1,0 +1,12 @@
+{
+  "name": "missingpiece-orders",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Order service for missingpiece.fit (Cloud Run). No dependencies.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=22" }
+}

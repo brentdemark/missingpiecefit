@@ -14,6 +14,8 @@ Edit the `CONFIG` block near the top of the script in `index.html`:
 - `freeLeft`: `true` while made-to-order pieces are free during the beta, `false` when you start charging
 - `price`: the price line shown once pieces are paid
 - `payLink`: the live Stripe Payment Link; its Pay button appears only when `freeLeft` is `false`
+- `orderApi`: URL of the order service in `server/` (see `server/README.md`). When it's set and reachable, step 7 becomes an order form; when empty or down, the site falls back to the email order package.
+- `unitPrice`, `shipFee`: used only to show a price estimate before Stripe checkout
 - `supplies`: optional list of `{name, url}` supply links (shown only when not empty)
 
 ## Hosting

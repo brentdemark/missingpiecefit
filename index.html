@@ -78,6 +78,25 @@ canvas.view{display:block;width:100%;height:auto;border-radius:10px;background:v
 .ctl label{display:flex;justify-content:space-between;gap:10px;font-size:15px}
 .ctl output{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
 input[type=range]{width:100%;accent-color:var(--felt2);height:32px}
+.sub{font-size:17px;margin:14px 0 6px}
+.cart{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:8px}
+.cart li{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:8px;border:1.5px solid var(--line);border-radius:10px;background:var(--soft)}
+.cart img{width:44px;height:44px;object-fit:contain;flex:none;border-radius:6px;background:#fff}
+.cart .what{flex:1 1 140px;font-size:15px}
+.cart select{min-height:40px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);padding:4px 6px}
+.cart .x{min-height:40px;padding:6px 12px}
+.fld{display:grid;gap:3px;margin:0 0 10px}
+.fld label{font-size:15px;font-weight:500}
+.fld input,.fld textarea{width:100%;min-height:44px;padding:9px 11px;border-radius:9px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+.fld textarea{resize:vertical}
+.fld input:focus-visible,.fld textarea:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.fld3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr);gap:10px}
+@media(max-width:480px){.fld3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fld3 .fld:first-child{grid-column:1/-1}}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sum2{cursor:pointer;font-weight:500;min-height:40px;display:flex;align-items:center;gap:6px;margin-top:12px;list-style:none}
+.sum2::-webkit-details-marker{display:none}
+.sum2::before{content:'▸';color:var(--mute)}details[open]>.sum2::before{content:'▾'}
+.done-box{padding:12px 14px;border-radius:10px;background:var(--soft);border:1.5px solid var(--felt2)}
 input[type=number]{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
 .thumbs canvas{width:100%;aspect-ratio:1;border-radius:8px;background:var(--soft)}
@@ -224,6 +243,36 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
     <div class="body">
       <p>Making your own piece is always free. If you don't have a cutter or printer, I can make and mail it to you.</p>
       <p id="priceLine"></p>
+      <div id="ordApi" hidden>
+        <p>Finish steps 2 to 6, then add the piece to your order. For more missing pieces, tap the next hole in step 4 and add it too.</p>
+        <div class="btns"><button class="btn main" id="ordAdd">Add this piece to my order</button></div>
+        <p class="msg" id="mAdd"></p>
+        <div id="cart" hidden>
+          <h3 class="sub">Your order</h3>
+          <ul class="cart" id="cartList"></ul>
+          <form id="ordForm" novalidate>
+            <div class="fld"><label for="oEmail">Email</label><input id="oEmail" type="email" autocomplete="email" required maxlength="120"></div>
+            <div id="shipFields">
+              <div class="fld"><label for="oName">Name</label><input id="oName" autocomplete="name" maxlength="100"></div>
+              <div class="fld"><label for="oL1">Street address</label><input id="oL1" autocomplete="address-line1" maxlength="120"></div>
+              <div class="fld"><label for="oL2">Apartment, suite <span class="hint">(optional)</span></label><input id="oL2" autocomplete="address-line2" maxlength="120"></div>
+              <div class="fld3">
+                <div class="fld"><label for="oCity">City</label><input id="oCity" autocomplete="address-level2" maxlength="80"></div>
+                <div class="fld"><label for="oState">State</label><input id="oState" autocomplete="address-level1" maxlength="30"></div>
+                <div class="fld"><label for="oZip">ZIP</label><input id="oZip" autocomplete="postal-code" inputmode="numeric" maxlength="10"></div>
+              </div>
+              <p class="hint">US addresses only for now.</p>
+            </div>
+            <div class="fld"><label for="oNote">Anything I should know? <span class="hint">(optional)</span></label><textarea id="oNote" rows="2" maxlength="1500"></textarea></div>
+            <div class="hp" aria-hidden="true"><label for="oWeb">Leave this empty</label><input id="oWeb" tabindex="-1" autocomplete="off"></div>
+            <p id="ordTotal" class="hint"></p>
+            <div class="btns"><button class="btn main" id="ordGo" type="submit">Place order</button></div>
+          </form>
+        </div>
+        <p class="msg" id="mOrd" role="status"></p>
+      </div>
+      <details id="ordOld" open>
+      <summary id="ordOldS" class="sum2" hidden>Prefer email? Send an order package instead</summary>
       <ol class="tips">
         <li>Finish steps 2 to 6 for each missing piece, then tap <b>Download order package</b>. It holds everything I need: the cut file, the sticker, and the piece's size.</li>
         <li id="payStep" hidden><a id="payBtn" href="#" target="_blank" rel="noopener">Pay securely with Stripe</a>: choose how many pieces at checkout and enter your shipping address there.</li>
@@ -232,6 +281,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
       </ol>
       <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn main" id="payBtn2" href="#" target="_blank" rel="noopener" style="text-decoration:none" hidden>Pay for pieces</a><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
       <p class="msg" id="m8"></p>
+      </details>
       <p class="hint">If a sticker I made doesn’t match your puzzle, email a photo of the piece in the puzzle and I’ll print a corrected one.</p>
       <p class="hint">Please only send pieces from puzzles you own. When yours arrives, a photo of it in the puzzle would be hugely appreciated: it helps me improve the app.</p>
     </div>
@@ -291,6 +341,8 @@ const CONFIG={
   freeLeft:true,                 // free during beta; set to false when you start charging
   price:'$3 per piece, plus $2 shipping and handling per order',
   payLink:'https://buy.stripe.com/5kQ7sKgqM8PQdXzcFGfAc00', // live Stripe Payment Link, used once freeLeft is false
+  orderApi:'',                   // Cloud Run URL of the order service; empty = email-only ordering
+  unitPrice:3, shipFee:2,        // only used to show an estimate before checkout
   supplies:[],                   // e.g. {name:'Glossy inkjet sticker paper',url:'https://...'}
   affiliateNote:'Some of these are affiliate links: buying through them supports the site at no extra cost to you.'
 };
@@ -790,21 +842,80 @@ const _dp=drawPreview;drawPreview=function(){_dp();colPreview()};
 
 /* ---------- order package ---------- */
 $('#ordEmail').textContent=CONFIG.orderEmail;
-$('#priceLine').innerHTML=CONFIG.freeLeft?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+CONFIG.price.replace(/[<>&]/g,'')+'.':'<b>'+CONFIG.price.replace(/[<>&]/g,'')+'.</b>';
+setPriceLine(CONFIG.freeLeft);
 if(!CONFIG.freeLeft&&/^https:\/\/buy\.stripe\.com\//.test(CONFIG.payLink)){for(const id of ['#payBtn','#payBtn2'])$(id).href=CONFIG.payLink;$('#payStep').hidden=false;$('#payBtn2').hidden=false;$('#emailFree').hidden=true;$('#emailPaid').hidden=false}
 $('#ordMail').href='mailto:'+CONFIG.orderEmail+'?subject='+encodeURIComponent('Missing piece order')+'&body='+encodeURIComponent('Hi,\n\nMy order package is attached.\n\nName:\nMailing address:\nNumber of pieces:\nAnything I should know:\n');
 $('#ordCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(CONFIG.orderEmail);toast('Email address copied')}catch(e){toast(CONFIG.orderEmail)}});
 let ordN=0;
+function pieceInfo(){const b=bbox(S.hole.poly);return[`Piece size: ${b.w.toFixed(2)} x ${b.h.toFixed(2)} mm (${(b.w/25.4).toFixed(3)} x ${(b.h/25.4).toFixed(3)} in)`,
+  `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${{tex:'texture fill',auto:'smooth fill',box:'box art'}[S.mode]}`]}
 $('#dOrder').addEventListener('click',async()=>{
   if(!S.hole||!S.fill){msg('#m8','Make a piece in steps 2 to 6 first.',true);return}
   if(S.mode==='tex'&&!S.tex){msg('#m8','Texture fill is still working. Try again in a moment.',true);return}
-  const b=bbox(S.hole.poly),png=await pngBytes(stickerCanvas(0,null,false).c);ordN++;
-  const note=['Missing Piece Maker order',`Made: ${new Date().toLocaleString()}`,`Piece size: ${b.w.toFixed(2)} x ${b.h.toFixed(2)} mm (${(b.w/25.4).toFixed(3)} x ${(b.h/25.4).toFixed(3)} in)`,
-    `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${{tex:'texture fill',auto:'smooth fill',box:'box art'}[S.mode]}`,
+  const png=await pngBytes(stickerCanvas(0,null,false).c);ordN++;
+  const note=['Missing Piece Maker order',`Made: ${new Date().toLocaleString()}`,...pieceInfo(),
     '','Sticker colors are as photographed (no print adjustment).','Files: piece-cut.svg (cut file), piece-sticker.png (sticker, 300 dpi), piece.stl (3D print)'].join('\r\n');
   const stamp=new Date().toISOString().slice(0,16).replace(/[-:T]/g,'');
   await save(`missing-piece-order-${stamp}.zip`,zipBytes([{name:'order.txt',data:enc.encode(note)},{name:'piece-cut.svg',data:enc.encode(svgText())},{name:'piece-sticker.png',data:png},{name:'piece.stl',data:stlBytes()}]));
   msg('#m8',`Order package saved. Email it to ${CONFIG.orderEmail}. For another piece, tap the next hole in step 4 and download again.`)});
+/* ---------- online ordering (when CONFIG.orderApi is set and reachable) ---------- */
+const api=CONFIG.orderApi.replace(/\/$/,'');let apiFree=CONFIG.freeLeft,cart=[];
+function setPriceLine(free){const p=CONFIG.price.replace(/[<>&]/g,'');$('#priceLine').innerHTML=free?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+p+'.':'<b>'+p+'.</b>'}
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+function saveCart(){try{cart.length?sessionStorage.setItem('mp-cart',JSON.stringify(cart)):sessionStorage.removeItem('mp-cart')}catch(e){}}
+function drawCart(){
+  const ul=$('#cartList');ul.textContent='';$('#cart').hidden=!cart.length;
+  cart.forEach((it,i)=>{const li=document.createElement('li');const im=document.createElement('img');im.src=it.thumb;im.alt='';
+    const w=document.createElement('span');w.className='what';w.textContent=`Piece ${i+1}: ${it.size}`;
+    const sel=document.createElement('select');sel.setAttribute('aria-label',`Copies of piece ${i+1}`);for(let q=1;q<=5;q++){const o=document.createElement('option');o.value=q;o.textContent=q+(q===1?' copy':' copies');sel.appendChild(o)}
+    sel.value=it.qty;sel.addEventListener('change',()=>{it.qty=+sel.value;saveCart();drawTotal()});
+    const x=document.createElement('button');x.type='button';x.className='btn x';x.textContent='Remove';x.addEventListener('click',()=>{cart.splice(i,1);saveCart();drawCart()});
+    li.append(im,w,sel,x);ul.appendChild(li)});
+  drawTotal()}
+function drawTotal(){const n=cart.reduce((a,it)=>a+it.qty,0),s=n===1?'piece':'pieces';
+  $('#ordTotal').textContent=apiFree?`${n} ${s}, free during the beta (shipping included).`:`${n} ${s}: $${(n*CONFIG.unitPrice).toFixed(2)} plus $${CONFIG.shipFee.toFixed(2)} shipping, plus any sales tax. You'll enter your address and pay on Stripe's secure checkout.`;
+  $('#ordGo').textContent=apiFree?'Place free order':'Continue to payment'}
+$('#ordAdd').addEventListener('click',async()=>{
+  if(!S.hole||!S.fill){msg('#mAdd','Make a piece in steps 2 to 6 first.',true);return}
+  if(S.mode==='tex'&&!S.tex){msg('#mAdd','Texture fill is still working. Try again in a moment.',true);return}
+  const svg=b64(enc.encode(svgText()));if(cart.some(it=>it.svg===svg)){msg('#mAdd','This piece is already in your order.');return}
+  if(cart.length>=10){msg('#mAdd','That’s the most pieces for one order. Place this order, then start another.',true);return}
+  const sc=stickerCanvas(0,null,false).c,png=b64(await pngBytes(sc)),stl=b64(stlBytes());
+  const t=document.createElement('canvas'),k=88/Math.max(sc.width,sc.height);t.width=Math.max(1,Math.round(sc.width*k));t.height=Math.max(1,Math.round(sc.height*k));t.getContext('2d').drawImage(sc,0,0,t.width,t.height);
+  const b=bbox(S.hole.poly);
+  cart.push({size:`${b.w.toFixed(1)} × ${b.h.toFixed(1)} mm`,info:pieceInfo().join('\n'),thumb:t.toDataURL('image/png'),qty:1,svg,png,stl});
+  saveCart();drawCart();msg('#mAdd',`Added piece ${cart.length}. For another missing piece, tap the next hole in step 4 and add it too.`);msg('#mOrd','')});
+$('#ordForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();const v=id=>$(id).value.trim();
+  if(!cart.length){msg('#mOrd','Add a piece to your order first.',true);return}
+  if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v('#oEmail'))){msg('#mOrd','Please enter a valid email address.',true);$('#oEmail').focus();return}
+  if(apiFree){for(const[id,t]of[['#oName','your name'],['#oL1','your street address'],['#oCity','your city'],['#oState','your state']])if(!v(id)){msg('#mOrd',`Please enter ${t}.`,true);$(id).focus();return}
+    if(!/^\d{5}(-\d{4})?$/.test(v('#oZip'))){msg('#mOrd','Please enter a 5-digit ZIP code.',true);$('#oZip').focus();return}}
+  const body={email:v('#oEmail'),note:v('#oNote'),website:$('#oWeb').value,pieces:cart.map(it=>({qty:it.qty,info:it.info,svg:it.svg,png:it.png,stl:it.stl}))};
+  if(apiFree){body.name=v('#oName');body.address={line1:v('#oL1'),line2:v('#oL2'),city:v('#oCity'),state:v('#oState'),zip:v('#oZip')}}
+  const go=$('#ordGo');go.disabled=true;const was=go.textContent;go.textContent=apiFree?'Sending…':'Opening checkout…';msg('#mOrd','');
+  try{const r=await fetch(api+'/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw new Error(j.error||'Something went wrong. Please try again, or email your order instead.');
+    if(j.url){location.href=j.url;return}
+    cart=[];saveCart();drawCart();msg('#mAdd','');orderDone(j.id,body.email)}
+  catch(e){msg('#mOrd',e.message&&!/fetch|network/i.test(e.message)?e.message:'Couldn’t reach the order service. Check your connection and try again, or email your order instead.',true)}
+  finally{go.disabled=false;go.textContent=was}});
+function orderDone(id,email){const m=$('#mOrd');m.classList.remove('bad');m.textContent='';const d=document.createElement('div');d.className='done-box';
+  const h=document.createElement('b');h.textContent=`Thank you! Order ${id} is placed.`;const p=document.createElement('div');
+  p.textContent=email?`A confirmation email is on its way to ${email}. I’ll make your piece and mail it soon.`:'A confirmation email is on its way. I’ll make your piece and mail it soon.';d.append(h,p);m.appendChild(d)}
+async function initOrdering(){
+  if(!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(api))return;
+  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),6000);const r=await fetch(api+'/api/config',{signal:ctl.signal});clearTimeout(tm);if(!r.ok)return;
+    const c=await r.json();apiFree=!!c.free}catch(e){return}
+  setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOldS').hidden=false;$('#ordOld').open=false;
+  try{cart=JSON.parse(sessionStorage.getItem('mp-cart')||'[]')}catch(e){cart=[]}drawCart();
+  const q=new URLSearchParams(location.search),st=q.get('order');
+  if(st){history.replaceState(null,'',location.pathname+location.hash);
+    if(st==='paid'){cart=[];saveCart();drawCart();orderDone(q.get('id')||'','')}
+    else if(st==='cancelled')msg('#mOrd','Checkout was cancelled, so you haven’t been charged. Your order is still here whenever you’re ready.');
+    $('#s8').scrollIntoView({block:'start'})}}
+initOrdering();
 if(CONFIG.supplies.length){$('#sSup').hidden=false;const ul=$('#supList');for(const it of CONFIG.supplies){const li=document.createElement('li');const a=document.createElement('a');a.textContent=it.name;if(/^https:\/\//.test(it.url)){a.href=it.url;a.rel='sponsored noopener';a.target='_blank'}li.appendChild(a);ul.appendChild(li)}$('#supNote').textContent=CONFIG.affiliateNote}
 
 window.__mp={S,colourize,get meas(){return meas},get prof(){return prof},textureFill,cardPdf,svgText,stlBytes,sheetPdf,zipBytes,pngBytes,stickerCanvas,runDetect,snapDot,setMode,tryAlign,drawPreview};

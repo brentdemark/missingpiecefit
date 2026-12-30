@@ -1,0 +1,140 @@
+'use strict';
+// Runs the service against in-memory fakes of Google Cloud Storage, IAM, OAuth, Gmail and Stripe.
+const test = require('node:test');
+const assert = require('node:assert');
+const http = require('http');
+const crypto = require('crypto');
+const { createApp, verifyStripeSignature } = require('../server.js');
+const { fakeWorld } = require('./fakes.js');
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(100, 1)]);
+const SVG = Buffer.from('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="30mm" height="30mm"></svg>');
+const STL = Buffer.alloc(184, 0);
+const piece = (qty = 1) => ({ qty, info: 'Piece size: 30.1 x 29.8 mm', svg: SVG.toString('base64'), png: PNG.toString('base64'), stl: STL.toString('base64') });
+
+async function start(env, world) {
+  const app = createApp({ env, fetch: world.fetch, log: { info() {}, warn() {}, error() {} } });
+  const srv = http.createServer(app);
+  await new Promise(r => srv.listen(0, r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const call = (path, body, headers = {}) => fetch(base + path, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', Origin: 'https://missingpiece.fit', ...headers }, body: body && (typeof body === 'string' ? body : JSON.stringify(body)) });
+  return { srv, call };
+}
+
+const baseEnv = { BUCKET: 'orders-bucket', MAIL_USER: 'brent.demark@integralfunction.com' };
+const freeBody = { email: 'pat@example.com', name: 'Pat Smith', address: { line1: '1 Main St', line2: '', city: 'Chaska', state: 'MN', zip: '55318' }, note: 'Thanks!', pieces: [piece(1), piece(2)] };
+
+test('config reports mode and sends CORS for the site only', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true' }, w);
+  const r = await call('/api/config');
+  assert.equal(r.headers.get('access-control-allow-origin'), 'https://missingpiece.fit');
+  assert.deepEqual(await r.json(), { free: true, maxPieces: 10, maxQty: 10 });
+  const r2 = await call('/api/config', null, { Origin: 'https://evil.example' });
+  assert.equal(r2.headers.get('access-control-allow-origin'), null);
+  srv.close();
+});
+
+test('free order stores files and emails me and the customer', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true' }, w);
+  const r = await call('/api/orders', freeBody);
+  const j = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(j));
+  assert.match(j.id, /^MP-\d{6}-[A-Z0-9]{5}$/);
+  assert.ok(w.store.has(`orders/${j.id}/piece-1.png`) && w.store.has(`orders/${j.id}/piece-2.stl`));
+  const order = JSON.parse(w.store.get(`orders/${j.id}/order.json`));
+  assert.equal(order.status, 'received'); assert.equal(order.totalPieces, 3);
+  assert.equal(w.mails.length, 2);
+  const mine = w.mails[0];
+  assert.match(mine, /^From: Missing Piece Maker <orders@missingpiece.fit>/m);
+  assert.match(mine, /^To: orders@missingpiece.fit/m);
+  assert.match(mine, /^Reply-To: pat@example.com/m);
+  assert.match(mine, new RegExp(`Subject: New order ${j.id}: 3 pieces`));
+  assert.equal((mine.match(/Content-Disposition: attachment/g) || []).length, 6);
+  const text = Buffer.from(mine.split('Content-Transfer-Encoding: base64\r\n\r\n')[1].split('\r\n--')[0].replace(/\r\n/g, ''), 'base64').toString();
+  assert.match(text, /Pat Smith\n1 Main St\nChaska, MN 55318/);
+  assert.match(w.mails[1], /^To: pat@example.com/m);
+  assert.equal(w.stripeCalls.length, 0);
+  srv.close();
+});
+
+test('free order validation', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true' }, w);
+  for (const [patch, msg] of [
+    [{ email: 'nope' }, /valid email/], [{ name: '' }, /name/], [{ address: { line1: '1 Main', city: 'Chaska', state: 'MN', zip: '553' } }, /ZIP/],
+    [{ pieces: [] }, /at least one/], [{ pieces: [{ ...piece(), png: SVG.toString('base64') }] }, /not a PNG/], [{ website: 'http://spam' }, /Bad request/],
+    [{ pieces: [piece(11)] }, /quantity/],
+  ]) {
+    const r = await call('/api/orders', { ...freeBody, ...patch });
+    assert.equal(r.status, 400); assert.match((await r.json()).error, msg);
+  }
+  assert.equal(w.mails.length, 0);
+  srv.close();
+});
+
+test('header injection in email is neutralized', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true' }, w);
+  const r = await call('/api/orders', { ...freeBody, name: 'Pat\r\nBcc: victim@example.com' });
+  assert.equal(r.status, 200);
+  assert.ok(!/^Bcc:/m.test(w.mails[0]));
+  srv.close();
+});
+
+test('rate limit', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true', ORDERS_PER_HOUR: '2' }, w);
+  assert.equal((await call('/api/orders', freeBody)).status, 200);
+  assert.equal((await call('/api/orders', freeBody)).status, 200);
+  assert.equal((await call('/api/orders', freeBody)).status, 429);
+  srv.close();
+});
+
+test('paid order: checkout, then signed webhook marks paid and emails once', async () => {
+  const secret = 'whsec_test';
+  const env = { ...baseEnv, FREE_ORDERS: 'false', STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_WEBHOOK_SECRET: secret, PRICE_ID: 'price_123', SHIPPING_RATE_ID: 'shr_456' };
+  const w = fakeWorld(); const { srv, call } = await start(env, w);
+  const r = await call('/api/orders', { email: 'pat@example.com', pieces: [piece(2), piece(1)] });
+  const j = await r.json();
+  assert.equal(r.status, 200, JSON.stringify(j));
+  assert.equal(j.url, 'https://checkout.stripe.com/c/pay/cs_test_123');
+  const p = w.stripeCalls[0];
+  assert.equal(p.get('line_items[0][price]'), 'price_123');
+  assert.equal(p.get('line_items[0][quantity]'), '3');
+  assert.equal(p.get('shipping_options[0][shipping_rate]'), 'shr_456');
+  assert.equal(p.get('metadata[order_id]'), j.id);
+  assert.equal(p.get('automatic_tax[enabled]'), 'true');
+  assert.equal(w.mails.length, 0);
+  assert.equal(JSON.parse(w.store.get(`orders/${j.id}/order.json`)).status, 'awaiting_payment');
+
+  const event = JSON.stringify({ type: 'checkout.session.completed', data: { object: {
+    id: 'cs_test_123', payment_status: 'paid', amount_total: 875, metadata: { order_id: j.id }, client_reference_id: j.id,
+    customer_details: { email: 'pat@example.com', name: 'Pat Smith' },
+    collected_information: { shipping_details: { name: 'Pat Smith', address: { line1: '1 Main St', city: 'Chaska', state: 'MN', postal_code: '55318', country: 'US' } } },
+  } } });
+  const t = Math.floor(Date.now() / 1000);
+  const sig = `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${event}`).digest('hex')}`;
+  const bad = await call('/api/stripe-webhook', event, { 'Stripe-Signature': `t=${t},v1=${'0'.repeat(64)}` });
+  assert.equal(bad.status, 400);
+  const ok = await call('/api/stripe-webhook', event, { 'Stripe-Signature': sig });
+  assert.equal(ok.status, 200);
+  const order = JSON.parse(w.store.get(`orders/${j.id}/order.json`));
+  assert.equal(order.status, 'paid'); assert.equal(order.amountTotal, 875);
+  assert.equal(w.mails.length, 2);
+  assert.match(w.mails[0], /\(paid\)/);
+  // Stripe retries: no duplicate emails
+  await call('/api/stripe-webhook', event, { 'Stripe-Signature': sig });
+  assert.equal(w.mails.length, 2);
+  srv.close();
+});
+
+test('paid mode without Stripe settings refuses politely', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'false' }, w);
+  const r = await call('/api/orders', { email: 'pat@example.com', pieces: [piece()] });
+  assert.equal(r.status, 503);
+  srv.close();
+});
+
+test('signature check rejects old timestamps', () => {
+  const raw = Buffer.from('{}'), s = 'whsec', t = Math.floor(Date.now() / 1000) - 1000;
+  const h = `t=${t},v1=${crypto.createHmac('sha256', s).update(`${t}.{}`).digest('hex')}`;
+  assert.equal(verifyStripeSignature(raw, h, s, Date.now()), false);
+  assert.equal(verifyStripeSignature(raw, h, s, t * 1000), true);
+});
