@@ -23,6 +23,10 @@ env:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    # ci.yml's plan job (pull requests only) needs id-token; it's skipped here but must be allowed.
+    permissions:
+      contents: read
+      id-token: write
 
   infra:
     name: Terraform apply
