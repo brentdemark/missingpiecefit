@@ -96,6 +96,7 @@ input[type=range]{width:100%;accent-color:var(--felt2);height:32px}
 .sum2{cursor:pointer;font-weight:500;min-height:40px;display:flex;align-items:center;gap:6px;margin-top:12px;list-style:none}
 .sum2::-webkit-details-marker{display:none}
 .sum2::before{content:'▸';color:var(--mute)}details[open]>.sum2::before{content:'▾'}
+.callout{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--soft);border-left:4px solid var(--acc);font-size:15px}
 .done-box{padding:12px 14px;border-radius:10px;background:var(--soft);border:1.5px solid var(--felt2)}
 input[type=number]{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
 .thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -125,7 +126,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
     <div class="body">
       <p>The card tells the app exactly how big things are and straightens out a tilted photo. Print it once and reuse it.</p>
       <div class="btns"><button class="btn main" id="cardBtn">Download scale card (PDF)</button></div>
-      <p class="hint" style="margin-bottom:6px">Print at <b>100% / Actual size</b>, then check one of the rulers on the page: the metric one must be exactly 100 mm, or the inch one exactly 4 inches. Cut out the square card.</p>
+      <p class="hint" style="margin-bottom:6px">Print at <b>100% / Actual size</b>, then cut out the square card.</p>
+      <p class="callout"><b>Measure before you use it:</b> the ruler on the page must be <b>exactly 100 mm</b>, or <b>exactly 4 inches</b> on the inch ruler. Even 2 mm off makes every piece the wrong size. If yours is off, open “Printer won’t print at 100%?” below and enter what you measured.</p>
       <details id="fixBox" style="margin-top:12px">
         <summary style="cursor:pointer;font-weight:500;min-height:32px">Printer won't print at 100%? Enter what you measured</summary>
         <p class="hint" style="margin-top:8px">Many phone print dialogs shrink the page slightly to fit the printer's margins. That's fine: measure one of the rulers and the app corrects for it, including on the sticker sheet it prints later.</p>
@@ -190,6 +192,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <button id="modeAuto" aria-pressed="false">Smooth fill</button>
         <button id="modeBox" aria-pressed="false">Box art</button>
       </div>
+      <p class="hint" id="boxTip">Have the puzzle box? <b>Box art</b> copies the real picture from a photo of the box, so it gives the closest match, especially for faces, lettering or patterns.</p>
       <div id="texBox">
         <p>Texture fill copies small patches from the pieces around the hole, so the grain and detail look sharp. It invents the detail, so it suits busy areas like leaves, water, sky or fabric, not faces or lettering.</p>
       </div>
@@ -250,6 +253,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <div id="cart" hidden>
           <h3 class="sub">Your order</h3>
           <ul class="cart" id="cartList"></ul>
+          <div class="btns"><button type="button" class="btn" id="ordMore">+ Add another missing piece</button></div>
+          <p class="hint" id="moreHint" hidden>For a hole in the same photo, tap it in step 4. For a hole somewhere else in the puzzle, take a new photo in step 2. Then come back here and tap <b>Add this piece to my order</b> again.</p>
           <form id="ordForm" novalidate>
             <div class="fld"><label for="oEmail">Email</label><input id="oEmail" type="email" autocomplete="email" required maxlength="120"></div>
             <div id="shipFields">
@@ -884,7 +889,12 @@ $('#ordAdd').addEventListener('click',async()=>{
   const t=document.createElement('canvas'),k=88/Math.max(sc.width,sc.height);t.width=Math.max(1,Math.round(sc.width*k));t.height=Math.max(1,Math.round(sc.height*k));t.getContext('2d').drawImage(sc,0,0,t.width,t.height);
   const b=bbox(S.hole.poly);
   cart.push({size:`${b.w.toFixed(1)} × ${b.h.toFixed(1)} mm`,info:pieceInfo().join('\n'),thumb:t.toDataURL('image/png'),qty:1,svg,png,stl});
-  saveCart();drawCart();msg('#mAdd',`Added piece ${cart.length}. For another missing piece, tap the next hole in step 4 and add it too.`);msg('#mOrd','')});
+  saveCart();drawCart();msg('#mAdd',`Added piece ${cart.length} to your order.`);msg('#mOrd','')});
+$('#ordMore').addEventListener('click',()=>{
+  $('#moreHint').hidden=false;
+  const toStep4=!!(S.photo&&S.rect),t=toStep4?'#s4':'#s2';
+  msg(toStep4?'#m4':'#m2',`Making piece ${cart.length+1}: ${toStep4?'tap the next missing piece’s hole. If it’s not in this photo, take a new photo in step 2.':'take a photo of the next hole.'} Then add it in step 7.`);
+  $(t).scrollIntoView({behavior:'smooth',block:'start'})});
 $('#ordForm').addEventListener('submit',async ev=>{
   ev.preventDefault();const v=id=>$(id).value.trim();
   if(!cart.length){msg('#mOrd','Add a piece to your order first.',true);return}
