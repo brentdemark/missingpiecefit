@@ -149,7 +149,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <li>Turn the flash on (or use bright, even light) and shoot from straight above, close enough that the card and hole fill most of the frame. On a glossy puzzle, if the flash makes a bright glare spot, raise the phone a little or tilt it slightly.</li>
       </ol>
       <div class="btns">
-        <span class="btn main file">Take or choose photo<input id="photoIn" type="file" accept="image/*" capture="environment"></span>
+        <span class="btn main file">Take photo<input id="photoIn" type="file" accept="image/*" capture="environment"></span>
+        <span class="btn file">Choose photo<input id="photoPick" type="file" accept="image/*"></span>
       </div>
       <p class="msg" id="m2"></p>
     </div>
@@ -302,7 +303,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <li>Tap a spot on your printed piece, then tap the real puzzle right next to it, where the picture should be the same color. Do this for 2 to 4 spots, ideally a dark one and a light one.</li>
         <li>Save the corrected sticker and print it again. The correction is remembered and used for your future stickers on this phone.</li>
       </ol>
-      <div class="btns"><span class="btn main file">Photo of printed piece in puzzle<input id="fixIn" type="file" accept="image/*" capture="environment"></span></div>
+      <div class="btns"><span class="btn main file">Take photo of printed piece<input id="fixIn" type="file" accept="image/*" capture="environment"></span><span class="btn file">Choose photo<input id="fixPick" type="file" accept="image/*"></span></div>
       <div id="fixArea" hidden>
         <p id="fixTip" style="margin:6px 0"></p>
         <canvas class="view" id="cvF"></canvas>
@@ -443,12 +444,13 @@ function loadImg(file,max){return new Promise((res,rej)=>{const u=URL.createObje
 
 /* ---------- step 2/3: photo and dots ---------- */
 const cv3=$('#cv3');
-$('#photoIn').addEventListener('change',async e=>{
+// "Take photo" opens the camera (capture); "Choose photo" opens the library. Same handler.
+['#photoIn','#photoPick'].forEach(id=>$(id).addEventListener('change',async e=>{
   const f=e.target.files[0];if(!f)return;msg('#m2','Loading…');
   try{const r=await loadImg(f,3000);S.photo=r.d;S.pc=r.c;S.pw=r.w;S.ph=r.h;S.dots=[];resetAfter(3);msg('#m2',`Photo loaded (${r.w}×${r.h}).`);stepDone(2,true);stepOn(3,true);drawDots();$('#s3').scrollIntoView({behavior:'smooth'})}
   catch(err){msg('#m2',err.message,true)}
   e.target.value='';
-});
+}));
 function resetAfter(n){if(n<=3){S.H=null;S.rect=null;stepDone(3,false)}if(n<=4){S.seed=null;S.hole=null;S.fill=null;S.tex=null;S.job++;$('#holeBox').hidden=true;stepDone(4,false);stepOn(4,n<=3?false:true)}if(n<=5){stepOn(5,false);stepOn(6,false);stepDone(5,false)}}
 function drawDots(){
   const k=Math.min(1,1400/S.pw);S.view3=k;cv3.width=Math.round(S.pw*k);cv3.height=Math.round(S.ph*k);
@@ -809,7 +811,7 @@ let oldImg=null,oldName='sticker',fixPh=null,fixK=1,pairs=[],pend=null,meas=null
 const cvF=$('#cvF');
 function fixBase(){if(oldImg)return oldImg;if(S.hole&&S.fill&&!(S.mode==='tex'&&!S.tex)){try{return colourize(stickerCanvas(0,null,false).c)}catch(e){}}return null}
 function showSrc(){$('#fixSrc').textContent=oldImg?`Correcting ${oldName}.png.`:(S.hole?'Correcting the sticker from step 5. If you printed a different one, load it here:':'Load the sticker PNG you printed so the app can correct it:')}
-$('#fixIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{fixPh=await loadImg(f,2400);pairs=[];pend=null;$('#fixArea').hidden=false;drawFix();fitPairs();msg('#m7','')}catch(err){msg('#m7',err.message,true)}e.target.value=''});
+['#fixIn','#fixPick'].forEach(id=>$(id).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{fixPh=await loadImg(f,2400);pairs=[];pend=null;$('#fixArea').hidden=false;drawFix();fitPairs();msg('#m7','')}catch(err){msg('#m7',err.message,true)}e.target.value=''}));
 function sampleAt(x,y){const P=fixPh.d,w=fixPh.w,h=fixPh.h,r=Math.max(3,Math.round(0.006*Math.max(w,h)));let s=[0,0,0],n=0;
   for(let j=-r;j<=r;j++)for(let i=-r;i<=r;i++){if(i*i+j*j>r*r)continue;const X=Math.round(x)+i,Y=Math.round(y)+j;if(X<0||Y<0||X>=w||Y>=h)continue;const k=(Y*w+X)*4;s[0]+=P[k];s[1]+=P[k+1];s[2]+=P[k+2];n++}
   return s.map(v=>v/Math.max(1,n))}
