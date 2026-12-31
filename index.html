@@ -341,7 +341,7 @@ const CONFIG={
   freeLeft:true,                 // free during beta; set to false when you start charging
   price:'$3 per piece, plus $2 shipping and handling per order',
   payLink:'https://buy.stripe.com/5kQ7sKgqM8PQdXzcFGfAc00', // live Stripe Payment Link, used once freeLeft is false
-  orderApi:'',                   // Cloud Run URL of the order service; empty = email-only ordering
+  orderApi:'https://missingpiece-orders-gubueibe6q-uc.a.run.app',                   // Cloud Run URL of the order service; empty = email-only ordering
   unitPrice:3, shipFee:2,        // only used to show an estimate before checkout
   supplies:[],                   // e.g. {name:'Glossy inkjet sticker paper',url:'https://...'}
   affiliateNote:'Some of these are affiliate links: buying through them supports the site at no extra cost to you.'
