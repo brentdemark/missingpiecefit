@@ -40,8 +40,8 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 }
 
 locals {
-  pool       = google_iam_workload_identity_pool.github.name
-  any_ref    = "principalSet://iam.googleapis.com/${local.pool}/attribute.repository/${var.github_repo}"
+  pool    = google_iam_workload_identity_pool.github.name
+  any_ref = "principalSet://iam.googleapis.com/${local.pool}/attribute.repository/${var.github_repo}"
   # The provider only accepts tokens from var.github_repo, so matching the environment claim
   # here means "this repo's jobs in the production environment", independent of the
   # exact format GitHub uses for the token's subject.
