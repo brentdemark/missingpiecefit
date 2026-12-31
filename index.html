@@ -93,9 +93,6 @@ input[type=range]{width:100%;accent-color:var(--felt2);height:32px}
 .fld3{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1.2fr);gap:10px}
 @media(max-width:480px){.fld3{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.fld3 .fld:first-child{grid-column:1/-1}}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.sum2{cursor:pointer;font-weight:500;min-height:40px;display:flex;align-items:center;gap:6px;margin-top:12px;list-style:none}
-.sum2::-webkit-details-marker{display:none}
-.sum2::before{content:'▸';color:var(--mute)}details[open]>.sum2::before{content:'▾'}
 .callout{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--soft);border-left:4px solid var(--acc);font-size:15px}
 .done-box{padding:12px 14px;border-radius:10px;background:var(--soft);border:1.5px solid var(--felt2)}
 input[type=number]{width:100%;min-height:44px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
@@ -277,8 +274,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         </div>
         <p class="msg" id="mOrd" role="status"></p>
       </div>
-      <details id="ordOld" open>
-      <summary id="ordOldS" class="sum2" hidden>Prefer email? Send an order package instead</summary>
+      <p class="callout" id="ordDown" hidden>Online ordering is unavailable right now. You can still order by email:</p>
+      <div id="ordOld">
       <ol class="tips">
         <li>Finish steps 2 to 6 for each missing piece, then tap <b>Download order package</b>. It holds everything I need: the cut file, the sticker, and the piece's size.</li>
         <li id="payStep" hidden><a id="payBtn" href="#" target="_blank" rel="noopener">Pay securely with Stripe</a>: choose how many pieces at checkout and enter your shipping address there.</li>
@@ -287,7 +284,7 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
       </ol>
       <div class="btns"><button class="btn main" id="dOrder">Download order package</button><a class="btn main" id="payBtn2" href="#" target="_blank" rel="noopener" style="text-decoration:none" hidden>Pay for pieces</a><a class="btn" id="ordMail" href="#" style="text-decoration:none">Open email</a><button class="btn" id="ordCopy">Copy email address</button></div>
       <p class="msg" id="m8"></p>
-      </details>
+      </div>
       <p class="hint">If a sticker I made doesn’t match your puzzle, email a photo of the piece in the puzzle and I’ll print a corrected one.</p>
       <p class="hint">Please only send pieces from puzzles you own. When yours arrives, a photo of it in the puzzle would be hugely appreciated: it helps me improve the app.</p>
     </div>
@@ -942,10 +939,10 @@ function orderDone(id,email){const m=$('#mOrd');m.classList.remove('bad');m.text
   p.textContent=email?`A confirmation email is on its way to ${email}. I’ll make your piece and mail it soon.`:'A confirmation email is on its way. I’ll make your piece and mail it soon.';d.append(h,p);m.appendChild(d)}
 async function initOrdering(){
   if(!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(api))return;
-  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),6000);const r=await fetch(api+'/api/config',{signal:ctl.signal});clearTimeout(tm);if(!r.ok)return;
-    const c=await r.json();apiFree=!!c.free}catch(e){return}
+  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),6000);const r=await fetch(api+'/api/config',{signal:ctl.signal});clearTimeout(tm);if(!r.ok)throw new Error(r.status);
+    const c=await r.json();apiFree=!!c.free}catch(e){$('#ordDown').hidden=false;return} // service down: email ordering only
   $('#fbForm').hidden=false;$('#fbAlt').hidden=true;
-  setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOldS').hidden=false;$('#ordOld').open=false;
+  setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOld').hidden=true;
   try{const saved=JSON.parse(sessionStorage.getItem('mp-cart')||'[]');cart=Array.isArray(saved)?saved.slice(0,10).map(cleanItem).filter(Boolean):[]}catch(e){cart=[]}drawCart();
   const q=new URLSearchParams(location.search),st=q.get('order');
   if(st){history.replaceState(null,'',location.pathname+location.hash);
