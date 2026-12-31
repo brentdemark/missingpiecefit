@@ -9,12 +9,6 @@ variable "region" {
   default     = "us-central1"
 }
 
-variable "github_repo" {
-  description = "owner/name of the GitHub repo allowed to deploy."
-  type        = string
-  default     = "brentdemark/missingpiecefit"
-}
-
 variable "site_url" {
   type    = string
   default = "https://missingpiece.fit"
