@@ -4,7 +4,8 @@
 data "google_project" "this" {}
 
 locals {
-  production = "principal://iam.googleapis.com/projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/github/subject/repo:${var.github_repo}:environment:production"
+  # Jobs in the "production" environment of the one repo the pool accepts (see bootstrap/).
+  production = "principalSet://iam.googleapis.com/projects/${data.google_project.this.number}/locations/global/workloadIdentityPools/github/attribute.environment/production"
 }
 
 resource "google_service_account" "deployer" {
