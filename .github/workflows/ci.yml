@@ -52,7 +52,9 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.WIF_PROVIDER }}
           service_account: ${{ vars.PLANNER_SA }}
-      - run: terraform init -input=false -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
+      # Read-only account: never take the state lock. (Until the first deploy has created
+      # the state there is nothing to plan against, and this job can't create it.)
+      - run: terraform init -input=false -lock=false -backend-config="bucket=${{ vars.GCP_PROJECT_ID }}-tfstate"
       - run: terraform validate
       - name: Plan
         run: |
