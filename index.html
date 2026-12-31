@@ -189,19 +189,19 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
     <h2><span class="n">5</span>Picture for the sticker</h2>
     <div class="body">
       <div class="seg" role="group" aria-label="Picture source">
-        <button id="modeTex" aria-pressed="true">Texture fill</button>
+        <button id="modeBox" aria-pressed="true">Box art</button>
+        <button id="modeTex" aria-pressed="false">Texture fill</button>
         <button id="modeAuto" aria-pressed="false">Smooth fill</button>
-        <button id="modeBox" aria-pressed="false">Box art</button>
       </div>
-      <p class="hint" id="boxTip">Have the puzzle box? <b>Box art</b> copies the real picture from a photo of the box, so it gives the closest match, especially for faces, lettering or patterns.</p>
-      <div id="texBox">
+      <p class="hint" id="boxTip">No box? Choose <b>Texture fill</b> for busy areas like leaves, fur or water, or <b>Smooth fill</b> for plain areas.</p>
+      <div id="texBox" hidden>
         <p>Texture fill copies small patches from the pieces around the hole, so the grain and detail look sharp. It invents the detail, so it suits busy areas like leaves, water, sky or fabric, not faces or lettering.</p>
       </div>
       <div id="autoBox" hidden>
         <p>Smooth fill blends the colors around the hole into a soft gradient. Good for plain areas, but blurry anywhere with detail.</p>
       </div>
-      <div id="boxBox" hidden>
-        <p>Upload a photo or scan of the box picture. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
+      <div id="boxBox">
+        <p>Box art copies the real picture, so it gives the closest match, especially for faces, lettering or patterns. Upload a photo or scan of the box picture. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
         <div class="btns"><span class="btn file">Choose box picture<input id="boxIn" type="file" accept="image/*"></span></div>
         <div class="row" id="pairRow" hidden>
           <div><p class="hint" id="hp">Your puzzle: tap spot A, then B</p><canvas class="view" id="cvP"></canvas></div>
@@ -370,7 +370,7 @@ const CONFIG={
 };
 const $=s=>document.querySelector(s);
 const PXMM=10, CARD0=70, MM2PT=72/25.4, DPI=300, DPMM=DPI/25.4;
-const S={pscale:1,photo:null,pw:0,ph:0,pc:null,dots:[],H:null,rect:null,seed:null,hole:null,fill:null,tex:null,job:0,mode:'tex',box:null,pp:[],bp:[],sim:null,nud:{dx:0,dy:0,rot:0,sc:1},view3:1};
+const S={pscale:1,photo:null,pw:0,ph:0,pc:null,dots:[],H:null,rect:null,seed:null,hole:null,fill:null,tex:null,job:0,mode:'box',box:null,pp:[],bp:[],sim:null,nud:{dx:0,dy:0,rot:0,sc:1},view3:1};
 
 /* ---------- small helpers ---------- */
 const toastEl=$('#toast');let tt;
@@ -736,9 +736,11 @@ document.querySelectorAll('[data-n]').forEach(bt=>bt.addEventListener('click',()
   if(t==='up')n.dy-=.2;if(t==='down')n.dy+=.2;if(t==='left')n.dx-=.2;if(t==='right')n.dx+=.2;if(t==='cw')n.rot+=.004;if(t==='ccw')n.rot-=.004;if(t==='bigger')n.sc*=1.005;if(t==='smaller')n.sc/=1.005;drawPreview()}));
 $('#mix').addEventListener('input',()=>{$('#mixO').textContent=Math.round($('#mix').value*100)+'%';drawPreview()});$('#mixO').textContent='60%';
 function useBox(){return S.mode==='box'&&S.sim&&S.box}
+// Texture fill is used in texture mode, and in box mode until a box picture is matched.
+function needsTex(){return S.mode==='tex'||(S.mode==='box'&&!(S.sim&&S.box))}
 function drawSource(ctx,ox,oy,s){
   if(useBox()){const[ar,ai,br,bi]=simFinal();ctx.save();ctx.imageSmoothingQuality='high';ctx.setTransform(ar*s,ai*s,-ai*s,ar*s,(br-ox)*s,(bi-oy)*s);ctx.drawImage(S.box.c,0,0);ctx.restore()}
-  else{const F=S.mode==='tex'&&S.tex?S.tex:S.fill,k=s/PXMM;ctx.save();ctx.imageSmoothingQuality='high';ctx.setTransform(k,0,0,k,(F.x0-ox)*s,(F.y0-oy)*s);ctx.drawImage(F.c,0,0);ctx.restore()}
+  else{const F=needsTex()&&S.tex?S.tex:S.fill,k=s/PXMM;ctx.save();ctx.imageSmoothingQuality='high';ctx.setTransform(k,0,0,k,(F.x0-ox)*s,(F.y0-oy)*s);ctx.drawImage(F.c,0,0);ctx.restore()}
 }
 const cv5=$('#cv5');
 function drawPreview(){
@@ -792,7 +794,7 @@ function sheetPdf(){
   c+=pText(54,ry-22,10,'Or: this line must measure exactly 2 inches.',true)+rulerIn(54,ry-48,2);
   if(S.pscale!==1){const f=1/S.pscale;c=`q ${f.toFixed(5)} 0 0 ${f.toFixed(5)} ${(W/2*(1-f)).toFixed(3)} ${(H/2*(1-f)).toFixed(3)} cm\n${c}Q\n`;c+=pText(54,40,8,`Pre-sized for a printer that prints at ${(S.pscale*100).toFixed(1)}%. Print with the same settings as the scale card.`,false)}
   return makePdf(W,H,c,{w:st.c.width,h:st.c.height,bytes})}
-function ready(){if(!S.hole||!S.fill){msg('#m6','Finish steps 3 and 4 first.',true);return false}if(S.mode==='tex'&&!S.tex){msg('#m6','Texture fill is still working. Try again in a moment.',true);return false}if(S.mode==='box'&&!S.sim)msg('#m6','Box picture isn\u2019t matched yet, so the sticker uses smooth fill.');else msg('#m6','');return true}
+function ready(){if(!S.hole||!S.fill){msg('#m6','Finish steps 3 and 4 first.',true);return false}if(needsTex()&&!S.tex){msg('#m6','Texture fill is still working. Try again in a moment.',true);return false}if(S.mode==='box'&&!S.sim)msg('#m6','No box picture matched, so the sticker uses texture fill.');else msg('#m6','');return true}
 $('#dSvg').addEventListener('click',()=>{if(ready())save('piece-cut.svg',svgText())});
 $('#dPng').addEventListener('click',async()=>{if(ready())save('piece-sticker.png',await pngBytes(stickerCanvas(0).c))});
 $('#dPdf').addEventListener('click',()=>{if(ready())save('piece-sticker-sheet.pdf',sheetPdf())});
@@ -825,7 +827,7 @@ try{const c=JSON.parse(localStorage.getItem('mp-col')||'null');if(c)for(const k 
 /* measure from a photo of the printed piece sitting in the puzzle */
 let oldImg=null,oldName='sticker',fixPh=null,fixK=1,pairs=[],pend=null,meas=null;
 const cvF=$('#cvF');
-function fixBase(){if(oldImg)return oldImg;if(S.hole&&S.fill&&!(S.mode==='tex'&&!S.tex)){try{return colourize(stickerCanvas(0,null,false).c)}catch(e){}}return null}
+function fixBase(){if(oldImg)return oldImg;if(S.hole&&S.fill&&!(needsTex()&&!S.tex)){try{return colourize(stickerCanvas(0,null,false).c)}catch(e){}}return null}
 function showSrc(){$('#fixSrc').textContent=oldImg?`Correcting ${oldName}.png.`:(S.hole?'Correcting the sticker from step 5. If you printed a different one, load it here:':'Load the sticker PNG you printed so the app can correct it:')}
 ['#fixIn','#fixPick'].forEach(id=>$(id).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{fixPh=await loadImg(f,2400);pairs=[];pend=null;$('#fixArea').hidden=false;drawFix();fitPairs();msg('#m7','')}catch(err){msg('#m7',err.message,true)}e.target.value=''}));
 function sampleAt(x,y){const P=fixPh.d,w=fixPh.w,h=fixPh.h,r=Math.max(3,Math.round(0.006*Math.max(w,h)));let s=[0,0,0],n=0;
@@ -871,10 +873,10 @@ $('#ordMail').href='mailto:'+CONFIG.orderEmail+'?subject='+encodeURIComponent('M
 $('#ordCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(CONFIG.orderEmail);toast('Email address copied')}catch(e){toast(CONFIG.orderEmail)}});
 let ordN=0;
 function pieceInfo(){const b=bbox(S.hole.poly);return[`Piece size: ${b.w.toFixed(2)} x ${b.h.toFixed(2)} mm (${(b.w/25.4).toFixed(3)} x ${(b.h/25.4).toFixed(3)} in)`,
-  `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${{tex:'texture fill',auto:'smooth fill',box:'box art'}[S.mode]}`]}
+  `Piece thickness: ${$('#thick').value} mm, sticker: ${$('#stk').value} mm`,`Fit gap: ${(+gapEl.value).toFixed(2)} mm per side`,`Picture: ${useBox()?'box art':{tex:'texture fill',auto:'smooth fill',box:'texture fill (no box picture)'}[S.mode]}`]}
 $('#dOrder').addEventListener('click',async()=>{
   if(!S.hole||!S.fill){msg('#m8','Make a piece in steps 2 to 6 first.',true);return}
-  if(S.mode==='tex'&&!S.tex){msg('#m8','Texture fill is still working. Try again in a moment.',true);return}
+  if(needsTex()&&!S.tex){msg('#m8','Texture fill is still working. Try again in a moment.',true);return}
   const png=await pngBytes(stickerCanvas(0,null,false).c);ordN++;
   const note=['Missing Piece Maker order',`Made: ${new Date().toLocaleString()}`,...pieceInfo(),
     '','Sticker colors are as photographed (no print adjustment).','Files: piece-cut.svg (cut file), piece-sticker.png (sticker, 300 dpi), piece.stl (3D print)'].join('\r\n');
@@ -885,10 +887,16 @@ $('#dOrder').addEventListener('click',async()=>{
 const api=CONFIG.orderApi.replace(/\/$/,'');let apiFree=CONFIG.freeLeft,cart=[];
 function setPriceLine(free){const p=CONFIG.price.replace(/[<>&]/g,'');$('#priceLine').innerHTML=free?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+p+'.':'<b>'+p+'.</b>'}
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+// Saved order items come back from sessionStorage; accept only well-formed ones.
+const B64=/^[A-Za-z0-9+/=]+$/,THUMB=/^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+function cleanItem(it){if(!it||typeof it!=='object')return null;const q=Math.round(+it.qty);
+  if(!(q>=1&&q<=5)||typeof it.thumb!=='string'||!THUMB.test(it.thumb))return null;
+  for(const k of['svg','png','stl'])if(typeof it[k]!=='string'||!B64.test(it[k]))return null;
+  return{size:String(it.size||'').slice(0,40),info:String(it.info||'').slice(0,1000),thumb:it.thumb,qty:q,svg:it.svg,png:it.png,stl:it.stl}}
 function saveCart(){try{cart.length?sessionStorage.setItem('mp-cart',JSON.stringify(cart)):sessionStorage.removeItem('mp-cart')}catch(e){}}
 function drawCart(){
   const ul=$('#cartList');ul.textContent='';$('#cart').hidden=!cart.length;
-  cart.forEach((it,i)=>{const li=document.createElement('li');const im=document.createElement('img');im.src=it.thumb;im.alt='';
+  cart.forEach((it,i)=>{const li=document.createElement('li');const im=document.createElement('img');if(THUMB.test(it.thumb))im.src=it.thumb;im.alt='';
     const w=document.createElement('span');w.className='what';w.textContent=`Piece ${i+1}: ${it.size}`;
     const sel=document.createElement('select');sel.setAttribute('aria-label',`Copies of piece ${i+1}`);for(let q=1;q<=5;q++){const o=document.createElement('option');o.value=q;o.textContent=q+(q===1?' copy':' copies');sel.appendChild(o)}
     sel.value=it.qty;sel.addEventListener('change',()=>{it.qty=+sel.value;saveCart();drawTotal()});
@@ -900,7 +908,7 @@ function drawTotal(){const n=cart.reduce((a,it)=>a+it.qty,0),s=n===1?'piece':'pi
   $('#ordGo').textContent=apiFree?'Place free order':'Continue to payment'}
 $('#ordAdd').addEventListener('click',async()=>{
   if(!S.hole||!S.fill){msg('#mAdd','Make a piece in steps 2 to 6 first.',true);return}
-  if(S.mode==='tex'&&!S.tex){msg('#mAdd','Texture fill is still working. Try again in a moment.',true);return}
+  if(needsTex()&&!S.tex){msg('#mAdd','Texture fill is still working. Try again in a moment.',true);return}
   const svg=b64(enc.encode(svgText()));if(cart.some(it=>it.svg===svg)){msg('#mAdd','This piece is already in your order.');return}
   if(cart.length>=10){msg('#mAdd','That’s the most pieces for one order. Place this order, then start another.',true);return}
   const sc=stickerCanvas(0,null,false).c,png=b64(await pngBytes(sc)),stl=b64(stlBytes());
@@ -938,7 +946,7 @@ async function initOrdering(){
     const c=await r.json();apiFree=!!c.free}catch(e){return}
   $('#fbForm').hidden=false;$('#fbAlt').hidden=true;
   setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOldS').hidden=false;$('#ordOld').open=false;
-  try{cart=JSON.parse(sessionStorage.getItem('mp-cart')||'[]')}catch(e){cart=[]}drawCart();
+  try{const saved=JSON.parse(sessionStorage.getItem('mp-cart')||'[]');cart=Array.isArray(saved)?saved.slice(0,10).map(cleanItem).filter(Boolean):[]}catch(e){cart=[]}drawCart();
   const q=new URLSearchParams(location.search),st=q.get('order');
   if(st){history.replaceState(null,'',location.pathname+location.hash);
     if(st==='paid'){cart=[];saveCart();drawCart();orderDone(q.get('id')||'','')}
