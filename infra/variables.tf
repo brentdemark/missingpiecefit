@@ -41,6 +41,12 @@ variable "orders_to" {
   default = "orders@missingpiece.fit"
 }
 
+variable "feedback_to" {
+  description = "Where the site's feedback form sends messages."
+  type        = string
+  default     = "admin@missingpiece.fit"
+}
+
 variable "free_orders" {
   description = "true during the beta. false sends customers to Stripe Checkout (needs stripe_enabled)."
   type        = bool

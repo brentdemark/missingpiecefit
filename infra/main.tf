@@ -135,6 +135,7 @@ resource "google_cloud_run_v2_service" "orders" {
           MAIL_USER        = var.mail_user
           MAIL_FROM        = var.mail_from
           ORDERS_TO        = var.orders_to
+          FEEDBACK_TO      = var.feedback_to
           SERVICE_ACCOUNT  = google_service_account.runtime.email
           PRICE_ID         = var.stripe_price_id
           SHIPPING_RATE_ID = var.stripe_shipping_rate_id

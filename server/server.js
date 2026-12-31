@@ -8,6 +8,7 @@
 //                                  free mode: emails the order and returns { ok, id }
 //                                  paid mode: returns { url } of a Stripe Checkout page
 //   POST /api/stripe-webhook  -> on checkout.session.completed, marks the order paid and emails it
+//   POST /api/feedback        -> emails a feedback message to FEEDBACK_TO (email address optional)
 //   GET  /healthz
 
 'use strict';
@@ -32,6 +33,8 @@ function envConfig(env) {
     mailUser: env.MAIL_USER || '',                    // Workspace user the service sends as
     mailFrom: env.MAIL_FROM || 'Missing Piece Maker <orders@missingpiece.fit>',
     ordersTo: env.ORDERS_TO || 'orders@missingpiece.fit',
+    feedbackTo: env.FEEDBACK_TO || 'admin@missingpiece.fit',
+    feedbackPerHour: +(env.FEEDBACK_PER_HOUR || 5),
     serviceAccount: env.SERVICE_ACCOUNT || '',        // optional; read from metadata server if empty
     ordersPerHour: +(env.ORDERS_PER_HOUR || 10),
   };
@@ -238,14 +241,15 @@ function verifyStripeSignature(raw, header, secret, nowMs, tolerance = 300) {
 function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now = Date.now, log = console } = {}) {
   const cfg = envConfig(env);
   const { gcs, mail, stripe } = makeClients(cfg, fetchFn, now);
-  const hits = new Map();
+  const hits = new Map(), feedbackHits = new Map();
 
-  function rateLimited(ip) {
-    const t = now(), list = (hits.get(ip) || []).filter(x => t - x < 3600e3);
-    list.push(t); hits.set(ip, list);
-    if (hits.size > 5000) hits.clear();
-    return list.length > cfg.ordersPerHour;
+  function overLimit(map, ip, perHour) {
+    const t = now(), list = (map.get(ip) || []).filter(x => t - x < 3600e3);
+    list.push(t); map.set(ip, list);
+    if (map.size > 5000) map.clear();
+    return list.length > perHour;
   }
+  const rateLimited = ip => overLimit(hits, ip, cfg.ordersPerHour);
 
   function pieceSummary(order) {
     return order.pieces.map(p => `Piece ${p.n}: ${p.qty} cop${p.qty === 1 ? 'y' : 'ies'}\n${p.info.split('\n').map(l => '  ' + l).join('\n')}`).join('\n\n');
@@ -321,6 +325,27 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     return { ok: true, id, url: session.url };
   }
 
+  async function handleFeedback(body, ip) {
+    if (!body || typeof body !== 'object' || body.website) throw new HttpError(400, 'Bad request'); // honeypot
+    const message = multiLine(body.message, 3000);
+    if (message.length < 3) throw new HttpError(400, 'Please write a message.');
+    const email = oneLine(body.email, 120);
+    if (email && !EMAIL_RE.test(email)) throw new HttpError(400, 'That email address doesn\u2019t look right. Leave it empty to stay anonymous.');
+    if (overLimit(feedbackHits, ip, cfg.feedbackPerHour)) throw new HttpError(429, 'Thanks! That\u2019s a lot of feedback for one hour. Please try again later.');
+    const context = oneLine(body.context, 200);
+    const firstLine = oneLine(message.split('\n')[0], 60);
+    const text = [
+      `Feedback from ${email || 'an anonymous visitor'}`,
+      `Sent: ${new Date(now()).toLocaleString('en-US', { timeZone: 'America/Chicago' })} Central`,
+      context ? `Where they were: ${context}` : null,
+      '', message, '',
+      email ? 'Reply to this email to answer them.' : 'No email given, so there is no way to reply.',
+    ].filter(x => x != null).join('\n');
+    await mail.send({ from: cfg.mailFrom, to: cfg.feedbackTo, replyTo: email || undefined, subject: `Feedback: ${firstLine}${message.length > 60 ? '\u2026' : ''}`, text });
+    log.info('feedback sent', email ? 'with email' : 'anonymous');
+    return { ok: true };
+  }
+
   async function handleWebhook(raw, sig) {
     if (!verifyStripeSignature(raw, sig, cfg.webhookSecret, now())) throw new HttpError(400, 'Bad signature');
     const event = JSON.parse(raw.toString('utf8'));
@@ -384,6 +409,13 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
         let body; try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
         const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
         return send(res, 200, await handleOrder(body, ip));
+      }
+      if (req.method === 'POST' && path === '/api/feedback') {
+        if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
+        const raw = await readBody(req);
+        let body; try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        return send(res, 200, await handleFeedback(body, ip));
       }
       if (req.method === 'POST' && path === '/api/stripe-webhook') {
         const raw = await readBody(req);

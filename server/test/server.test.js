@@ -138,3 +138,21 @@ test('signature check rejects old timestamps', () => {
   assert.equal(verifyStripeSignature(raw, h, s, Date.now()), false);
   assert.equal(verifyStripeSignature(raw, h, s, t * 1000), true);
 });
+
+test('feedback: anonymous and with email, validation, rate limit', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FEEDBACK_PER_HOUR: '2' }, w);
+  let r = await call('/api/feedback', { message: 'Love it!\nThe sticker matched perfectly.', context: 'Step 7' });
+  assert.equal(r.status, 200, await r.text());
+  assert.match(w.mails[0], /^To: admin@missingpiece.fit/m);
+  assert.ok(!/^Reply-To:/m.test(w.mails[0]));
+  assert.match(w.mails[0], /Subject: Feedback: Love it!/);
+  r = await call('/api/feedback', { message: 'Bug report', email: 'pat@example.com' });
+  assert.equal(r.status, 200);
+  assert.match(w.mails[1], /^Reply-To: pat@example.com/m);
+  assert.equal((await call('/api/feedback', { message: 'x' })).status, 400);
+  assert.equal((await call('/api/feedback', { message: 'hello', email: 'nope' })).status, 400);
+  assert.equal((await call('/api/feedback', { message: 'hello', website: 'spam' })).status, 400);
+  assert.equal((await call('/api/feedback', { message: 'third one' })).status, 429);
+  assert.equal(w.mails.length, 2);
+  srv.close();
+});
