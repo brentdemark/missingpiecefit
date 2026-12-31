@@ -335,8 +335,24 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
     <h2>Supplies I use</h2>
     <div class="body"><ul id="supList" style="margin:0;padding-left:20px"></ul><p class="hint" id="supNote"></p></div>
   </section>
+
+  <section class="step" id="fb">
+    <h2>Feedback</h2>
+    <div class="body">
+      <p>Ideas, problems, or how your piece turned out? Tell me here. You don't need to give your name or email.</p>
+      <form id="fbForm" novalidate hidden>
+        <div class="fld"><label for="fbMsg">Your message</label><textarea id="fbMsg" rows="4" maxlength="3000" required></textarea></div>
+        <div class="fld"><label for="fbEmail">Your email <span class="hint">(optional, only if you'd like a reply)</span></label><input id="fbEmail" type="email" autocomplete="email" maxlength="120"></div>
+        <div class="hp" aria-hidden="true"><label for="fbWeb">Leave this empty</label><input id="fbWeb" tabindex="-1" autocomplete="off"></div>
+        <p class="hint">Sends your message, your email if you add one, and which step you'd reached. Nothing else.</p>
+        <div class="btns"><button class="btn main" id="fbGo" type="submit">Send feedback</button></div>
+      </form>
+      <p id="fbAlt">Email me at <b>admin@missingpiece.fit</b>.</p>
+      <p class="msg" id="mFb" role="status"></p>
+    </div>
+  </section>
 </main>
-<footer>Holes on the outer edge of a puzzle, or next to other missing pieces, aren't handled yet. Your photos are processed on your phone and never uploaded. <a href="privacy.html" style="color:inherit">Privacy</a></footer>
+<footer>Holes on the outer edge of a puzzle, or next to other missing pieces, aren't handled yet. Your photos are processed on your phone and never uploaded. <a href="#fb" style="color:inherit">Feedback</a> · <a href="privacy.html" style="color:inherit">Privacy</a></footer>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -920,6 +936,7 @@ async function initOrdering(){
   if(!/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(api))return;
   try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),6000);const r=await fetch(api+'/api/config',{signal:ctl.signal});clearTimeout(tm);if(!r.ok)return;
     const c=await r.json();apiFree=!!c.free}catch(e){return}
+  $('#fbForm').hidden=false;$('#fbAlt').hidden=true;
   setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOldS').hidden=false;$('#ordOld').open=false;
   try{cart=JSON.parse(sessionStorage.getItem('mp-cart')||'[]')}catch(e){cart=[]}drawCart();
   const q=new URLSearchParams(location.search),st=q.get('order');
@@ -928,6 +945,19 @@ async function initOrdering(){
     else if(st==='cancelled')msg('#mOrd','Checkout was cancelled, so you haven’t been charged. Your order is still here whenever you’re ready.');
     $('#s8').scrollIntoView({block:'start'})}}
 initOrdering();
+function fbContext(){const done=[S.photo&&'photo',S.rect&&'dots',S.hole&&'hole'].filter(Boolean);
+  return [done.length?`reached: ${done.join(', ')}`:'had not started a piece',S.hole?`picture: ${useBox()?'box art':S.mode}`:'',cart.length?`${cart.length} in order`:''].filter(Boolean).join('; ')}
+$('#fbForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();const m=$('#fbMsg').value.trim(),em=$('#fbEmail').value.trim();
+  if(m.length<3){msg('#mFb','Please write a message.',true);$('#fbMsg').focus();return}
+  if(em&&!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(em)){msg('#mFb','That email address doesn’t look right. Leave it empty to stay anonymous.',true);$('#fbEmail').focus();return}
+  const go=$('#fbGo');go.disabled=true;go.textContent='Sending…';msg('#mFb','');
+  try{const r=await fetch(api+'/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:m,email:em,context:fbContext(),website:$('#fbWeb').value})});
+    let j={};try{j=await r.json()}catch(e){}
+    if(!r.ok)throw new Error(j.error||'Couldn’t send that. Please try again, or email admin@missingpiece.fit.');
+    $('#fbMsg').value='';msg('#mFb',em?'Thank you! I’ll reply by email.':'Thank you! Your feedback was sent.')}
+  catch(e){msg('#mFb',e.message&&!/fetch|network/i.test(e.message)?e.message:'Couldn’t reach the server. Please try again, or email admin@missingpiece.fit.',true)}
+  finally{go.disabled=false;go.textContent='Send feedback'}});
 if(CONFIG.supplies.length){$('#sSup').hidden=false;const ul=$('#supList');for(const it of CONFIG.supplies){const li=document.createElement('li');const a=document.createElement('a');a.textContent=it.name;if(/^https:\/\//.test(it.url)){a.href=it.url;a.rel='sponsored noopener';a.target='_blank'}li.appendChild(a);ul.appendChild(li)}$('#supNote').textContent=CONFIG.affiliateNote}
 
 window.__mp={S,colourize,get meas(){return meas},get prof(){return prof},textureFill,cardPdf,svgText,stlBytes,sheetPdf,zipBytes,pngBytes,stickerCanvas,runDetect,snapDot,setMode,tryAlign,drawPreview};
