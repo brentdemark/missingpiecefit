@@ -63,6 +63,13 @@ function b64decode(s, label) {
   return buf;
 }
 
+// Cloud Run's front end appends the caller's real address to X-Forwarded-For, after anything
+// the caller sent. The first entry can be forged, so rate limits use the last one.
+function clientIp(req) {
+  const parts = String(req.headers['x-forwarded-for'] || '').split(',').map(x => x.trim()).filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : String(req.socket.remoteAddress || '');
+}
+
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status; } }
 
 function validateOrder(body, free) {
@@ -384,7 +391,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     }
   }
   function send(res, status, obj) {
-    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify(obj));
   }
   function readBody(req) {
@@ -407,14 +414,14 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
         const raw = await readBody(req);
         let body; try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
-        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        const ip = clientIp(req);
         return send(res, 200, await handleOrder(body, ip));
       }
       if (req.method === 'POST' && path === '/api/feedback') {
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
         const raw = await readBody(req);
         let body; try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
-        const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        const ip = clientIp(req);
         return send(res, 200, await handleFeedback(body, ip));
       }
       if (req.method === 'POST' && path === '/api/stripe-webhook') {

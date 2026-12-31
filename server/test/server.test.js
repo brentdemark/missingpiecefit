@@ -79,6 +79,13 @@ test('header injection in email is neutralized', async () => {
   srv.close();
 });
 
+test('rate limit uses the address Cloud Run appends, not a forged first entry', async () => {
+  const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true', ORDERS_PER_HOUR: '1' }, w);
+  assert.equal((await call('/api/orders', freeBody, { 'X-Forwarded-For': '1.1.1.1, 9.9.9.9' })).status, 200);
+  assert.equal((await call('/api/orders', freeBody, { 'X-Forwarded-For': '2.2.2.2, 9.9.9.9' })).status, 429);
+  srv.close();
+});
+
 test('rate limit', async () => {
   const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true', ORDERS_PER_HOUR: '2' }, w);
   assert.equal((await call('/api/orders', freeBody)).status, 200);

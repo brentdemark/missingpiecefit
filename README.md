@@ -4,13 +4,20 @@ Turn a phone photo of a gap in a jigsaw puzzle into a replacement piece: a Cricu
 
 Live at https://missingpiece.fit
 
-Everything runs in the browser in a single `index.html`; there is no server and no build step. Photos never leave the user's device.
+The app runs entirely in the browser from a single `index.html`, with no build step. Photos never leave the user's device. A small order service handles made-to-order pieces and the feedback form.
+
+| Folder | What's in it |
+|---|---|
+| `/` | The website: `index.html`, `privacy.html`, served by GitHub Pages |
+| `server/` | Order and feedback service (Node, no dependencies) on Google Cloud Run. See [server/README.md](server/README.md) |
+| `infra/` | Terraform for everything on Google Cloud, applied by the pipeline. See [infra/README.md](infra/README.md) |
+| `.github/` | CI on pull requests; Deploy on merge to `main`; Dependabot |
 
 ## Settings
 
 Edit the `CONFIG` block near the top of the script in `index.html`:
 
-- `orderEmail`: where made-to-order packages are emailed
+- `orderEmail`: where email order packages go (used when online ordering is unavailable)
 - `freeLeft`: `true` while made-to-order pieces are free during the beta, `false` when you start charging
 - `price`: the price line shown once pieces are paid
 - `payLink`: the live Stripe Payment Link; its Pay button appears only when `freeLeft` is `false`
