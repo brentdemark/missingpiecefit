@@ -871,10 +871,16 @@ $('#dOrder').addEventListener('click',async()=>{
 const api=CONFIG.orderApi.replace(/\/$/,'');let apiFree=CONFIG.freeLeft,cart=[];
 function setPriceLine(free){const p=CONFIG.price.replace(/[<>&]/g,'');$('#priceLine').innerHTML=free?'<b>Free for a limited time while in beta testing</b>, including shipping. Your feedback is much appreciated. After the beta it will be '+p+'.':'<b>'+p+'.</b>'}
 function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+// Saved order items come back from sessionStorage; accept only well-formed ones.
+const B64=/^[A-Za-z0-9+/=]+$/,THUMB=/^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
+function cleanItem(it){if(!it||typeof it!=='object')return null;const q=Math.round(+it.qty);
+  if(!(q>=1&&q<=5)||typeof it.thumb!=='string'||!THUMB.test(it.thumb))return null;
+  for(const k of['svg','png','stl'])if(typeof it[k]!=='string'||!B64.test(it[k]))return null;
+  return{size:String(it.size||'').slice(0,40),info:String(it.info||'').slice(0,1000),thumb:it.thumb,qty:q,svg:it.svg,png:it.png,stl:it.stl}}
 function saveCart(){try{cart.length?sessionStorage.setItem('mp-cart',JSON.stringify(cart)):sessionStorage.removeItem('mp-cart')}catch(e){}}
 function drawCart(){
   const ul=$('#cartList');ul.textContent='';$('#cart').hidden=!cart.length;
-  cart.forEach((it,i)=>{const li=document.createElement('li');const im=document.createElement('img');im.src=it.thumb;im.alt='';
+  cart.forEach((it,i)=>{const li=document.createElement('li');const im=document.createElement('img');if(THUMB.test(it.thumb))im.src=it.thumb;im.alt='';
     const w=document.createElement('span');w.className='what';w.textContent=`Piece ${i+1}: ${it.size}`;
     const sel=document.createElement('select');sel.setAttribute('aria-label',`Copies of piece ${i+1}`);for(let q=1;q<=5;q++){const o=document.createElement('option');o.value=q;o.textContent=q+(q===1?' copy':' copies');sel.appendChild(o)}
     sel.value=it.qty;sel.addEventListener('change',()=>{it.qty=+sel.value;saveCart();drawTotal()});
@@ -923,7 +929,7 @@ async function initOrdering(){
   try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),6000);const r=await fetch(api+'/api/config',{signal:ctl.signal});clearTimeout(tm);if(!r.ok)return;
     const c=await r.json();apiFree=!!c.free}catch(e){return}
   setPriceLine(apiFree);$('#shipFields').hidden=!apiFree;$('#ordApi').hidden=false;$('#ordOldS').hidden=false;$('#ordOld').open=false;
-  try{cart=JSON.parse(sessionStorage.getItem('mp-cart')||'[]')}catch(e){cart=[]}drawCart();
+  try{const saved=JSON.parse(sessionStorage.getItem('mp-cart')||'[]');cart=Array.isArray(saved)?saved.slice(0,10).map(cleanItem).filter(Boolean):[]}catch(e){cart=[]}drawCart();
   const q=new URLSearchParams(location.search),st=q.get('order');
   if(st){history.replaceState(null,'',location.pathname+location.hash);
     if(st==='paid'){cart=[];saveCart();drawCart();orderDone(q.get('id')||'','')}
