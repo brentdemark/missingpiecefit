@@ -49,6 +49,10 @@ merge to main ─► Deploy: CI ─► terraform apply ─► sync Stripe secret
 5. **First deploy.** Go to Actions > **Deploy** > Run workflow. This first run creates the whole service. Its summary shows the service URL and the Gmail Client ID.
 6. **Workspace mail permission.** Go to admin.google.com > Security > Access and data control > API controls > **Manage domain-wide delegation** > Add new. Enter the Client ID from the run summary, with scope `https://www.googleapis.com/auth/gmail.send`.
 7. **Connect the website.** Open a pull request that sets `CONFIG.orderApi` in `index.html` to the service URL, then merge it.
+8. **Orders page sign-in.** Google doesn't let Terraform create sign-in clients, so this one is made in the console, once:
+   1. In the Cloud Console for the project, open **Google Auth Platform**. If asked, set it up with app name "Missing Piece Maker", your email as support and contact email, and audience **Internal** (only your Workspace accounts can sign in).
+   2. Go to **Clients** > **Create client**. Type **Web application**, name "Orders page". Under **Authorized JavaScript origins** add `https://missingpiece.fit`. No redirect URIs.
+   3. Copy the **Client ID** (it ends in `.apps.googleusercontent.com`; it isn't a secret). Open a pull request that sets `google_client_id` in `infra/settings.auto.tfvars`, then merge it. Allowed accounts are in `admin_emails` in `variables.tf`.
 
 ## Switching to paid orders
 

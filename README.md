@@ -8,7 +8,7 @@ The app runs entirely in the browser from a single `index.html`, with no build s
 
 | Folder | What's in it |
 |---|---|
-| `/` | The website: `index.html`, `privacy.html`, served by GitHub Pages |
+| `/` | The website: `index.html`, `privacy.html`, and the orders page `admin.html` + `admin.js`, served by GitHub Pages |
 | `server/` | Order and feedback service (Node, no dependencies) on Google Cloud Run. See [server/README.md](server/README.md) |
 | `infra/` | Terraform for everything on Google Cloud, applied by the pipeline. See [infra/README.md](infra/README.md) |
 | `.github/` | CI on pull requests; Deploy on merge to `main`; Dependabot |

@@ -139,6 +139,8 @@ resource "google_cloud_run_v2_service" "orders" {
           SERVICE_ACCOUNT  = google_service_account.runtime.email
           PRICE_ID         = var.stripe_price_id
           SHIPPING_RATE_ID = var.stripe_shipping_rate_id
+          GOOGLE_CLIENT_ID = var.google_client_id
+          ADMIN_EMAILS     = join(",", var.admin_emails)
         }
         content {
           name  = env.key

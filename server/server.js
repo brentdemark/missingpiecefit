@@ -10,6 +10,13 @@
 //   POST /api/stripe-webhook  -> on checkout.session.completed, marks the order paid and emails it
 //   POST /api/feedback        -> emails a feedback message to FEEDBACK_TO (email address optional)
 //   GET  /healthz
+//
+// Orders page (admin.html). Every /api/admin route needs a Google ID token for one of
+// ADMIN_EMAILS, issued to GOOGLE_CLIENT_ID; the token is checked against Google's public keys.
+//   GET  /api/admin/orders                          -> newest orders first, as summaries
+//   GET  /api/admin/orders/:id                      -> one order
+//   GET  /api/admin/orders/:id/files/piece-N.ext    -> a piece file (svg, png or stl)
+//   POST /api/admin/orders/:id/stage  {stage, message} -> new / made / shipped (shipped emails the customer)
 
 'use strict';
 const http = require('http');
@@ -19,6 +26,9 @@ const MAX_BODY = 12 * 1024 * 1024; // whole request
 const MAX_PIECES = 10;
 const MAX_QTY = 10;
 const MAX_FILE = 4 * 1024 * 1024;  // per decoded file
+const ORDER_ID_RE = /^MP-\d{6}-[A-Z0-9]{5}$/;
+const STAGES = ['new', 'made', 'shipped'];
+const MAX_LISTED = 200;
 
 function envConfig(env) {
   return {
@@ -37,6 +47,8 @@ function envConfig(env) {
     feedbackPerHour: +(env.FEEDBACK_PER_HOUR || 5),
     serviceAccount: env.SERVICE_ACCOUNT || '',        // optional; read from metadata server if empty
     ordersPerHour: +(env.ORDERS_PER_HOUR || 10),
+    googleClientId: env.GOOGLE_CLIENT_ID || '',       // OAuth web client for the orders page sign-in
+    adminEmails: (env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   };
 }
 
@@ -173,6 +185,19 @@ function makeClients(cfg, fetchFn, now) {
       await check(r, `download ${name}`);
       return Buffer.from(await r.arrayBuffer());
     },
+    async list(prefix, glob) {
+      const names = []; let page = '';
+      do {
+        const q = new URLSearchParams({ prefix, fields: 'items(name),nextPageToken' });
+        if (glob) q.set('matchGlob', glob);
+        if (page) q.set('pageToken', page);
+        const r = await check(await fetchFn(`https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(cfg.bucket)}/o?${q}`, { headers: { Authorization: `Bearer ${await token()}` } }), `list ${prefix}`);
+        const j = await r.json();
+        for (const it of j.items || []) names.push(it.name);
+        page = j.nextPageToken || '';
+      } while (page);
+      return names;
+    },
   };
 
   // Gmail through domain-wide delegation, without any key file: the service account asks
@@ -243,11 +268,47 @@ function verifyStripeSignature(raw, header, secret, nowMs, tolerance = 300) {
   return sigs.some(s => { const b = Buffer.from(s, 'hex'); return b.length === expected.length && crypto.timingSafeEqual(b, expected); });
 }
 
+// Google ID tokens (RS256 JWTs) from the orders page's "Sign in with Google" button.
+function makeIdTokenVerifier(cfg, fetchFn, now) {
+  const CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
+  let keys = null, keysExp = 0;
+  async function getKeys(force) {
+    if (!force && keys && keysExp > now()) return keys;
+    const r = await fetchFn(CERTS);
+    if (!r.ok) throw new Error(`google certs failed: ${r.status}`);
+    const m = /max-age=(\d+)/.exec(r.headers.get('cache-control') || '');
+    const j = await r.json();
+    keys = new Map((j.keys || []).map(k => [k.kid, crypto.createPublicKey({ key: k, format: 'jwk' })]));
+    keysExp = now() + Math.min(86400, m ? +m[1] : 3600) * 1000;
+    return keys;
+  }
+  return async function verify(authHeader) {
+    if (!cfg.googleClientId || !cfg.adminEmails.length) throw new HttpError(503, 'The orders page is not set up yet.');
+    const m = /^Bearer ([\w-]+)\.([\w-]+)\.([\w-]+)$/.exec(String(authHeader || ''));
+    if (!m) throw new HttpError(401, 'Please sign in.');
+    let head, claims;
+    try { head = JSON.parse(Buffer.from(m[1], 'base64url')); claims = JSON.parse(Buffer.from(m[2], 'base64url')); } catch (e) { throw new HttpError(401, 'Please sign in.'); }
+    if (head.alg !== 'RS256' || !head.kid) throw new HttpError(401, 'Please sign in.');
+    let key = (await getKeys(false)).get(head.kid);
+    if (!key) key = (await getKeys(true)).get(head.kid); // Google rotated its keys
+    const ok = key && crypto.verify('RSA-SHA256', Buffer.from(`${m[1]}.${m[2]}`), key, Buffer.from(m[3], 'base64url'));
+    if (!ok) throw new HttpError(401, 'Please sign in.');
+    const t = now() / 1000;
+    if (!['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss) || claims.aud !== cfg.googleClientId) throw new HttpError(401, 'Please sign in.');
+    if (!(claims.exp > t) || claims.iat > t + 300) throw new HttpError(401, 'Your sign-in expired. Please sign in again.');
+    const email = String(claims.email || '').toLowerCase();
+    if (claims.email_verified !== true || !cfg.adminEmails.includes(email)) throw new HttpError(403, 'This Google account is not allowed on the orders page.');
+    return email;
+  };
+}
+
 /* ------------------------------------------------------------------ app */
 
 function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now = Date.now, log = console } = {}) {
   const cfg = envConfig(env);
   const { gcs, mail, stripe } = makeClients(cfg, fetchFn, now);
+  const verifyAdmin = makeIdTokenVerifier(cfg, fetchFn, now);
+  const adminOn = !!(cfg.googleClientId && cfg.adminEmails.length);
   const hits = new Map(), feedbackHits = new Map();
 
   function overLimit(map, ip, perHour) {
@@ -284,17 +345,20 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
       '', 'Ship to:', shipText || '(no address)', '',
       `Pieces: ${order.totalPieces} in total`, '', pieceSummary(order),
       order.note ? `\nNote from customer:\n${order.note}` : null,
-      '', 'Files are attached: piece-N.svg (cut), piece-N.png (sticker, 300 dpi, unadjusted colors), piece-N.stl (3D print).',
+      '', adminOn
+        ? `Open it on the orders page for the files: ${cfg.siteUrl}/admin.html#${order.id}`
+        : 'Files are attached: piece-N.svg (cut), piece-N.png (sticker, 300 dpi, unadjusted colors), piece-N.stl (3D print).',
     ].filter(x => x != null);
     await mail.send({
       from: cfg.mailFrom, to: cfg.ordersTo, replyTo: order.email,
       subject: `New order ${order.id}: ${order.totalPieces} piece${order.totalPieces === 1 ? '' : 's'}${paid ? ' (paid)' : ''}`,
-      text: lines.join('\n'), attachments: await loadAttachments(order),
+      text: lines.join('\n'), attachments: adminOn ? [] : await loadAttachments(order),
     });
     const thanks = [
       `Thanks for your order! Your order number is ${order.id}.`, '',
       `I'll make ${order.totalPieces === 1 ? 'your piece' : `your ${order.totalPieces} pieces`} and mail ${order.totalPieces === 1 ? 'it' : 'them'} to:`, '', shipText || '', '',
       'It usually takes about a week to make and mail. If anything looks wrong, or you have a question, just reply to this email.', '',
+      `If the colors don't match your puzzle when ${order.totalPieces === 1 ? 'it arrives' : 'they arrive'}, reply to this email with a photo of the piece in the puzzle (and which piece, if you ordered more than one). I'll make you a corrected one.`, '',
       'When your piece arrives, a photo of it in the puzzle would be hugely appreciated.', '',
       'Brent', 'Missing Piece Maker', cfg.siteUrl,
     ];
@@ -360,7 +424,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     const s = event.data && event.data.object || {};
     if (s.payment_status && s.payment_status !== 'paid') return { received: true }; // async methods finish later
     const id = (s.metadata && s.metadata.order_id) || s.client_reference_id;
-    if (!/^MP-\d{6}-[A-Z0-9]{5}$/.test(id || '')) { log.warn('webhook without order id', s.id); return { received: true }; }
+    if (!ORDER_ID_RE.test(id || '')) { log.warn('webhook without order id', s.id); return { received: true }; }
     const buf = await gcs.get(`orders/${id}/order.json`);
     if (!buf) { log.error('webhook for unknown order', id); return { received: true }; }
     const order = JSON.parse(buf.toString('utf8'));
@@ -380,19 +444,84 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     return { received: true };
   }
 
+  const stageOf = o => o.stage || (o.status === 'awaiting_payment' ? 'awaiting_payment' : 'new');
+  async function loadOrder(id) {
+    const buf = await gcs.get(`orders/${id}/order.json`);
+    if (!buf) throw new HttpError(404, 'No such order.');
+    return JSON.parse(buf.toString('utf8'));
+  }
+  function summary(o) {
+    const a = o.address || {};
+    return { id: o.id, created: o.created, stage: stageOf(o), status: o.status, name: o.name || '', email: o.email,
+      totalPieces: o.totalPieces, pieces: (o.pieces || []).length, place: [a.city, a.state].filter(Boolean).join(', '), note: !!o.note };
+  }
+
+  async function adminList() {
+    const names = (await gcs.list('orders/', 'orders/*/order.json')).sort().reverse().slice(0, MAX_LISTED);
+    const out = [];
+    for (let i = 0; i < names.length; i += 10) {
+      const batch = await Promise.all(names.slice(i, i + 10).map(async n => {
+        const b = await gcs.get(n);
+        try { return b && summary(JSON.parse(b.toString('utf8'))); } catch (e) { log.warn('bad order.json', n); return null; }
+      }));
+      out.push(...batch.filter(Boolean));
+    }
+    out.sort((x, y) => String(y.created).localeCompare(String(x.created)));
+    return { orders: out };
+  }
+
+  async function adminOrder(id) {
+    const o = await loadOrder(id);
+    return { ...o, stage: stageOf(o) };
+  }
+
+  async function adminStage(id, body, who) {
+    const stage = body && body.stage;
+    if (!STAGES.includes(stage)) throw new HttpError(400, 'Unknown stage.');
+    const o = await loadOrder(id);
+    if (o.status === 'awaiting_payment') throw new HttpError(409, 'This order has not been paid yet.');
+    const before = stageOf(o);
+    if (before === stage) return { ...o, stage };
+    o.stage = stage;
+    o.history = [...(o.history || []), { stage, at: new Date(now()).toISOString(), by: who }];
+    await gcs.put(`orders/${id}/order.json`, JSON.stringify(o, null, 2), 'application/json');
+    log.info('order stage', id, before, '->', stage);
+    if (stage === 'shipped' && before !== 'shipped') {
+      const message = multiLine(body.message, 1000);
+      const n = o.totalPieces;
+      const text = [
+        `Good news: your missing piece order ${o.id} is in the mail!`, '',
+        message || null, message ? '' : null,
+        `${n === 1 ? 'It' : 'They'} should arrive in a few days.`,
+        `If the colors don't match your puzzle, reply to this email with a photo of the piece in the puzzle and I'll make you a corrected one.`, '',
+        'Brent', 'Missing Piece Maker', cfg.siteUrl,
+      ].filter(x => x != null).join('\n');
+      try {
+        await mail.send({ from: cfg.mailFrom, to: o.email, subject: `Your missing piece order ${o.id} is on its way`, text });
+        o.shippedEmail = true;
+      } catch (e) { log.error('shipped email failed', id, e.message); o.shippedEmail = false; }
+      await gcs.put(`orders/${id}/order.json`, JSON.stringify(o, null, 2), 'application/json');
+    }
+    return { ...o, stage };
+  }
+
   function cors(req, res) {
     const o = req.headers.origin;
     if (o && cfg.origins.includes(o)) {
       res.setHeader('Access-Control-Allow-Origin', o);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
       res.setHeader('Access-Control-Max-Age', '3600');
     }
   }
   function send(res, status, obj) {
     res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.end(JSON.stringify(obj));
+  }
+  function sendFile(res, data, type, name) {
+    res.writeHead(200, { 'Content-Type': type, 'Content-Length': data.length, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.end(data);
   }
   function readBody(req) {
     return new Promise((resolve, reject) => {
@@ -409,7 +538,27 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
       const path = (req.url || '/').split('?')[0];
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, { ok: true });
-      if (req.method === 'GET' && path === '/api/config') return send(res, 200, { free: cfg.free, maxPieces: MAX_PIECES, maxQty: MAX_QTY });
+      if (req.method === 'GET' && path === '/api/config') return send(res, 200, { free: cfg.free, maxPieces: MAX_PIECES, maxQty: MAX_QTY, googleClientId: cfg.googleClientId });
+      if (path.startsWith('/api/admin/')) {
+        const who = await verifyAdmin(req.headers.authorization);
+        if (req.method === 'GET' && path === '/api/admin/orders') return send(res, 200, await adminList());
+        const m = /^\/api\/admin\/orders\/([^/]+)(?:\/(stage|files\/piece-(\d{1,2})\.(svg|png|stl)))?$/.exec(path);
+        if (m && ORDER_ID_RE.test(m[1])) {
+          const id = m[1];
+          if (req.method === 'GET' && !m[2]) return send(res, 200, await adminOrder(id));
+          if (req.method === 'GET' && m[3]) {
+            const data = await gcs.get(`orders/${id}/piece-${+m[3]}.${m[4]}`);
+            if (!data) throw new HttpError(404, 'No such file.');
+            return sendFile(res, data, { svg: 'image/svg+xml', png: 'image/png', stl: 'model/stl' }[m[4]], `${id}-piece-${+m[3]}.${m[4]}`);
+          }
+          if (req.method === 'POST' && m[2] === 'stage') {
+            if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
+            let body; try { body = JSON.parse((await readBody(req)).toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+            return send(res, 200, await adminStage(id, body, who));
+          }
+        }
+        return send(res, 404, { error: 'Not found' });
+      }
       if (req.method === 'POST' && path === '/api/orders') {
         if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
         const raw = await readBody(req);
@@ -437,7 +586,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
   };
 }
 
-module.exports = { createApp, verifyStripeSignature, buildMime, validateOrder, envConfig };
+module.exports = { createApp, verifyStripeSignature, buildMime, validateOrder, envConfig, makeIdTokenVerifier };
 
 if (require.main === module) {
   const port = +process.env.PORT || 8080;
