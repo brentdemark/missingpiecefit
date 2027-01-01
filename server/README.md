@@ -25,6 +25,7 @@ Deployment is automated. Infrastructure is in [`../infra`](../infra/README.md) a
 
 * **The orders page** is https://missingpiece.fit/admin.html. Sign in with an account in `admin_emails`. It lists orders (To do / Shipped / All), shows each order's address, note and pieces, and downloads the files. The sticker download has the printer correction applied, if step 8 of the site was used in the same browser; "Original sticker" is the file as the customer sent it. Mark orders made, then shipped; shipping emails the customer, with an optional note such as a tracking number.
 * **New orders** also arrive at orders@missingpiece.fit as a short notice with a link. Reply to it to reply to the customer.
+* **Customer order page:** each confirmation email has a private link (`order.html#<order id>.<key>`) where the customer sees the order's status and can send a photo if the colors are off. Reports arrive as a "Color problem" email and show on the order in the orders page, where you tap matching spots on the photo, download a corrected sticker (a one-time fix, not saved as your printer correction) and mark it fixed, optionally emailing the customer. "Copy customer link" on an order gives you the link, making one for orders placed before links existed.
 * **Order records and files** are also in the Cloud Console under Cloud Storage > Buckets > `<project>-orders` > `orders/`.
 * **Logs** are under Cloud Run > missingpiece-orders > Logs.
 

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Customer order page. The private key travels in the URL fragment (never sent to a server by
+     the browser) and in POST bodies to the order service. If the service URL changes, update
+     connect-src here and API in order.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://missingpiece-orders-gubueibe6q-uc.a.run.app; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#1f5a42">
+<title>Your order · Missing Piece Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--felt:light-dark(#1f5a42,#12372a);--felt2:light-dark(#2a6b50,#1a4636);--card:light-dark(#ffffff,#18211d);--ink:light-dark(#17201b,#e9efe9);--mute:light-dark(#5a665f,#9fb0a6);--line:light-dark(#dde4df,#2c3a33);--acc:#ffcc2e;--acc-ink:#1d1a05;--bad:light-dark(#b3261e,#ff8a80);--soft:light-dark(#f2f6f3,#1f2b25)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif}
+header{color:#f4f8f5;max-width:720px;margin:0 auto;padding:26px max(5vw,16px) 6px}
+header h1{margin:0;font-size:clamp(28px,6vw,38px);font-weight:800}
+header p{margin:6px 0 0;color:#cfe3d8}
+header a{color:inherit}
+main{max-width:720px;margin:0 auto;padding:12px max(4vw,12px) 60px;display:grid;gap:16px}
+.card{background:var(--card);border-radius:14px;padding:20px clamp(16px,3vw,26px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+h2{margin:0 0 10px;font-size:21px}
+.mute{color:var(--mute)}.bad{color:var(--bad)}.hint{color:var(--mute);font-size:14px}
+.steps{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:10px}
+.steps li{display:flex;gap:12px;align-items:center}
+.dot{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--soft);color:var(--mute);border:2px solid var(--line)}
+.steps li.on .dot{background:var(--acc);color:var(--acc-ink);border-color:transparent}
+.steps li.on b{color:var(--ink)}
+.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer;font:inherit;font-weight:500;display:inline-flex;align-items:center;gap:8px;position:relative;overflow:hidden}
+.btn.main{background:var(--acc);color:var(--acc-ink);border-color:transparent;font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-within,.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btn input[type=file]{position:absolute;inset:0;opacity:0;cursor:pointer}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pieces{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.pc{display:grid;justify-items:center;gap:4px;padding:8px;border:2px solid var(--line);border-radius:12px;cursor:pointer;background:none;color:inherit;font:inherit}
+.pc img{width:86px;height:86px;object-fit:contain}
+.pc[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+#preview{max-width:100%;max-height:340px;border-radius:10px;margin-top:12px;display:block}
+label{display:block;font-weight:500;margin:14px 0 4px}
+textarea{width:100%;min-height:80px;font:inherit;padding:10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.rep{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700}
+.open{background:#ffe08a;color:#3b2f00}.fixed{background:#c4e8c9;color:#0f3d17}
+ol.tips{margin:6px 0 0;padding-left:22px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Your order</h1>
+  <p id="sub">Missing Piece Maker · <a href="/">missingpiece.fit</a></p>
+</header>
+<main>
+  <section class="card" id="statusCard">
+    <p id="loadMsg" class="mute">Loading your order…</p>
+    <div id="status" hidden>
+      <h2 id="oid"></h2>
+      <p class="mute" id="meta" style="margin:0 0 8px"></p>
+      <ul class="steps">
+        <li data-s="new"><span class="dot">1</span><span><b>Received</b> <span class="mute">· I have your order</span></span></li>
+        <li data-s="made"><span class="dot">2</span><span><b>Made</b> <span class="mute">· your piece is ready</span></span></li>
+        <li data-s="shipped"><span class="dot">3</span><span><b>In the mail</b> <span class="mute" id="shipWhen"></span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card" id="reportCard" hidden>
+    <h2>Colors don't match your puzzle?</h2>
+    <p id="reportIntro" style="margin-top:0">Send me a photo and I'll make you a corrected piece.</p>
+    <ol class="tips">
+      <li>Put the piece in the puzzle.</li>
+      <li>Take a photo from straight above in good light. Daylight near a window is best; flash is fine.</li>
+      <li>Get some of the puzzle around the piece in the photo, so I can compare the colors.</li>
+    </ol>
+    <div id="pickWrap" hidden>
+      <label>Which piece?</label>
+      <div class="pieces" id="pieces" role="group" aria-label="Which piece"></div>
+    </div>
+    <div class="btns">
+      <span class="btn main">Take photo<input id="take" type="file" accept="image/*" capture="environment"></span>
+      <span class="btn">Choose photo<input id="choose" type="file" accept="image/*"></span>
+    </div>
+    <img id="preview" alt="Your photo" hidden>
+    <label for="msg">Anything I should know? <span class="mute">(optional)</span></label>
+    <textarea id="msg" maxlength="1500" placeholder="For example: the sky looks too purple."></textarea>
+    <div class="hp" aria-hidden="true"><label for="website">Leave empty</label><input id="website" tabindex="-1" autocomplete="off"></div>
+    <div class="btns"><button class="btn main" id="send" disabled>Send photo</button></div>
+    <p id="sendMsg" class="hint" aria-live="polite"></p>
+    <p class="hint">Your photo is sent only to me, kept with your order, and used only to fix your piece. <a href="privacy.html" style="color:inherit">Privacy</a></p>
+  </section>
+
+  <section class="card" id="pastCard" hidden>
+    <h2>Your reports</h2>
+    <ul class="rep" id="past"></ul>
+  </section>
+</main>
+<script src="order.js"></script>
+</body>
+</html>

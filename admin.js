@@ -8,6 +8,7 @@ const local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const API = (local && new URLSearchParams(location.search).get('api')) || LIVE_API;
 const TOKEN_KEY = 'mp-admin-token';
 const STAGE_LABEL = { new: 'New', made: 'Made', shipped: 'Shipped', awaiting_payment: 'Awaiting payment' };
+const isTodo = o => o.stage === 'new' || o.stage === 'made' || o.openReports > 0;
 const $ = s => document.querySelector(s);
 let token = null, orders = [], filter = 'open', current = null;
 
@@ -118,10 +119,10 @@ async function loadList() {
   drawList();
 }
 function drawList() {
-  const show = orders.filter(o => filter === 'all' || (filter === 'shipped' ? o.stage === 'shipped' : o.stage === 'new' || o.stage === 'made'));
+  const show = orders.filter(o => filter === 'all' || (filter === 'shipped' ? o.stage === 'shipped' : isTodo(o)));
   $('#list').replaceChildren(...show.map(o => el('li', {}, el('button', { class: 'row', onclick: () => { location.hash = o.id; } },
     el('span', {}, el('b', {}, o.name || o.email), ' · ', o.totalPieces, ' piece', o.totalPieces === 1 ? '' : 's', o.note ? ' · has a note' : ''),
-    chip(o.stage),
+    el('span', {}, o.openReports ? el('span', { class: 'chip st-report' }, 'Color report') : null, ' ', chip(o.stage)),
     el('span', { class: 'mute' }, o.id, ' · ', when(o.created), o.place ? ' · ' + o.place : ''),
   ))));
   if (!show.length && !$('#listMsg').textContent) $('#listMsg').textContent = filter === 'open' ? 'Nothing to make right now.' : 'No orders here.';
@@ -177,6 +178,8 @@ async function showOrder(id) {
     addr ? el('pre', {}, addr) : el('p', { class: 'mute' }, 'No address yet.'),
     addr ? el('div', { class: 'btns' }, el('button', { class: 'btn', onclick: e => navigator.clipboard.writeText(addr).then(() => { e.target.textContent = 'Copied'; }, () => { e.target.textContent = 'Copy failed'; }) }, 'Copy address')) : null,
     o.note ? el('div', { class: 'note' }, el('b', {}, 'Note from the customer'), el('pre', {}, o.note)) : null,
+    linkRow(o),
+    ...(o.reports || []).slice().reverse().map(r => reportBox(o, r)),
     ...(o.pieces || []).map(p => {
       const img = el('img', { alt: `Sticker for piece ${p.n}` });
       api(`/api/admin/orders/${o.id}/files/piece-${p.n}.png`).then(r => r.blob()).then(b => correcting ? correctedPng(b) : b).then(b => { img.src = URL.createObjectURL(b); }).catch(() => { img.alt = 'Preview unavailable'; });
@@ -200,6 +203,127 @@ async function showOrder(id) {
     msg,
   ].filter(Boolean));
   window.scrollTo(0, 0);
+}
+
+/* ---------- customer link ---------- */
+function linkRow(o) {
+  const out = el('div', { class: 'btns' });
+  const copy = (link, b) => navigator.clipboard.writeText(link).then(() => { b.textContent = 'Customer link copied'; }, () => { b.textContent = 'Copy failed'; });
+  const b = el('button', { class: 'btn', onclick: async () => {
+    if (!o.link) { try { o.link = (await (await api(`/api/admin/orders/${o.id}/link`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json()).link; } catch (e) { b.textContent = e.message; return; } }
+    copy(o.link, b);
+  } }, 'Copy customer link');
+  out.append(b, el('span', { class: 'mute', style: 'align-self:center;font-size:14px' }, 'Their private page for status and color reports'));
+  return out;
+}
+
+/* ---------- color reports: a one-time fix, never saved as the printer correction ---------- */
+function fitCurve(pairs) {
+  if (!pairs.length) return null;
+  const k = [], g = [];
+  for (let c = 0; c < 3; c++) {
+    const X = [], Y = [];
+    for (const p of pairs) { const o = Math.min(.98, Math.max(.02, p.o[c] / 255)), t = Math.min(.98, Math.max(.02, p.t[c] / 255)); X.push(Math.log(o)); Y.push(Math.log(t)); }
+    let gg, kk; const n = X.length, mx = X.reduce((a, b) => a + b) / n, my = Y.reduce((a, b) => a + b) / n;
+    if (n === 1) { gg = Math.abs(mx) > 0.03 ? my / mx : 1; kk = Math.abs(mx) > 0.03 ? 1 : Math.exp(my - mx); }
+    else { let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (X[i] - mx) ** 2; sxy += (X[i] - mx) * (Y[i] - my); } if (sxx < 0.01) { gg = Math.abs(mx) > 0.03 ? my / mx : 1; kk = 1; } else { gg = sxy / sxx; kk = Math.exp(my - gg * mx); } }
+    g.push(Math.min(3, Math.max(.35, gg))); k.push(Math.min(1.8, Math.max(.4, kk)));
+  }
+  return { k, g };
+}
+function curveOn(cv, c) {
+  const x = cv.getContext('2d', { willReadFrequently: true }), id = x.getImageData(0, 0, cv.width, cv.height), d = id.data;
+  const L = [0, 1, 2].map(ch => { const t = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) t[i] = Math.round(255 * Math.min(1, c.k[ch] * Math.pow(i / 255, c.g[ch]))); return t; });
+  for (let i = 0; i < d.length; i += 4) { if (!d[i + 3]) continue; d[i] = L[0][d[i]]; d[i + 1] = L[1][d[i + 1]]; d[i + 2] = L[2][d[i + 2]]; }
+  x.putImageData(id, 0, 0); return cv;
+}
+async function toCanvas(blob) {
+  const img = await createImageBitmap(blob), c = document.createElement('canvas');
+  c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); return c;
+}
+function reportBox(o, r) {
+  const box = el('div', { class: 'note report' });
+  box.append(el('b', {}, `Color report · piece ${r.piece} · ${when(r.at)} `), el('span', { class: 'chip ' + (r.status === 'open' ? 'st-report' : 'st-shipped') }, r.status === 'open' ? 'Open' : 'Fixed'),
+    r.message ? el('pre', {}, r.message) : null);
+  if (r.status !== 'open') { box.append(el('p', { class: 'mute', style: 'margin:6px 0 0' }, `Fixed ${when(r.fixedAt)}${r.emailed ? ' · customer emailed' : ''}`)); return box; }
+
+  const tip = el('p', { style: 'margin:8px 0 4px' });
+  const cv = el('canvas', { class: 'shot', style: 'width:100%;border-radius:8px;cursor:crosshair;touch-action:manipulation' });
+  const before = el('canvas', { class: 'cmp' }), after = el('canvas', { class: 'cmp' });
+  const cmp = el('div', { class: 'cmpRow', hidden: true }, el('div', {}, el('span', { class: 'mute' }, 'As printed'), before), el('div', {}, el('span', { class: 'mute' }, 'Corrected'), after));
+  const msg = el('p', { class: 'mute', 'aria-live': 'polite' });
+  const dl = el('button', { class: 'btn main', disabled: true }, 'Download corrected sticker');
+  const mailIt = el('input', { type: 'checkbox', id: 'mail-' + r.id, checked: true });
+  const note = el('textarea', { placeholder: 'Optional note for the customer' });
+  const done = el('button', { class: 'btn' }, 'Mark fixed');
+  let photo = null, data = null, base = null, pairs = [], pend = null, k = 1, meas = null;
+
+  box.append(el('p', { class: 'mute', style: 'margin:8px 0 0' }, 'Tap a spot on their printed piece, then the real puzzle right next to it where the color should match. 2 to 4 spots, ideally a dark one and a light one.'),
+    tip, cv,
+    el('div', { class: 'btns' }, el('button', { class: 'btn', onclick: () => { if (pend) pend = null; else pairs.pop(); update(); } }, 'Undo last tap'), el('button', { class: 'btn', onclick: () => { pairs = []; pend = null; update(); } }, 'Start over')),
+    cmp, el('div', { class: 'btns' }, dl), msg,
+    el('div', { style: 'margin-top:10px' }, el('label', { for: 'mail-' + r.id, style: 'display:flex;gap:8px;align-items:center' }, mailIt, 'Email the customer that a corrected piece is on its way'), note, el('div', { class: 'btns' }, done)));
+
+  const sample = (x, y) => {
+    const w = photo.width, h = photo.height, rad = Math.max(3, Math.round(0.006 * Math.max(w, h))); let s = [0, 0, 0], n = 0;
+    for (let j = -rad; j <= rad; j++) for (let i = -rad; i <= rad; i++) { if (i * i + j * j > rad * rad) continue; const X = Math.round(x) + i, Y = Math.round(y) + j; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = (Y * w + X) * 4; s[0] += data[q]; s[1] += data[q + 1]; s[2] += data[q + 2]; n++; }
+    return s.map(v => v / Math.max(1, n));
+  };
+  function draw() {
+    if (!photo) return;
+    k = Math.min(1, 1400 / photo.width); cv.width = Math.round(photo.width * k); cv.height = Math.round(photo.height * k);
+    const x = cv.getContext('2d'); x.drawImage(photo, 0, 0, cv.width, cv.height);
+    const rad = Math.max(9, cv.width / 55), all = pairs.map((p, i) => [p, i]); if (pend) all.push([{ pp: pend.pp }, pairs.length]);
+    for (const [p, i] of all) {
+      const a = [p.pp[0] * k, p.pp[1] * k]; x.lineWidth = Math.max(2, rad / 4);
+      if (p.tp) { const b = [p.tp[0] * k, p.tp[1] * k]; x.strokeStyle = '#ffcc2e'; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); x.strokeStyle = '#fff'; x.strokeRect(b[0] - rad, b[1] - rad, 2 * rad, 2 * rad); }
+      x.strokeStyle = '#ffcc2e'; x.beginPath(); x.arc(a[0], a[1], rad, 0, 7); x.stroke();
+      x.font = `700 ${rad * 1.4}px Rubik,sans-serif`; x.fillStyle = '#ffcc2e'; x.strokeStyle = '#000'; x.lineWidth = rad / 4; x.strokeText(i + 1, a[0] + rad * 1.1, a[1] - rad); x.fillText(i + 1, a[0] + rad * 1.1, a[1] - rad);
+    }
+  }
+  function update() {
+    meas = fitCurve(pairs); draw();
+    const n = pairs.length + 1;
+    tip.textContent = pend ? `Spot ${n}: now tap the real puzzle next to it.` : pairs.length >= 4 ? 'That’s plenty. Check the preview, then download.' : `Spot ${n}: tap their printed piece.`;
+    dl.disabled = !meas || !base; cmp.hidden = !meas || !base;
+    if (!meas || !base) return;
+    const s = Math.min(1, 320 / Math.max(base.width, base.height));
+    for (const [c, fix] of [[before, false], [after, true]]) {
+      c.width = Math.round(base.width * s); c.height = Math.round(base.height * s);
+      const t = document.createElement('canvas'); t.width = base.width; t.height = base.height; t.getContext('2d').drawImage(base, 0, 0); if (fix) curveOn(t, meas);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(t, 0, 0, c.width, c.height);
+    }
+  }
+  cv.addEventListener('click', e => {
+    if (!photo || (pairs.length >= 4 && !pend)) return;
+    const b = cv.getBoundingClientRect(), p = [(e.clientX - b.left) * cv.width / b.width / k, (e.clientY - b.top) * cv.height / b.height / k];
+    if (!pend) pend = { pp: p, o: sample(p[0], p[1]) }; else { pairs.push({ pp: pend.pp, o: pend.o, tp: p, t: sample(p[0], p[1]) }); pend = null; }
+    update();
+  });
+  dl.addEventListener('click', async () => {
+    if (!meas || !base) return;
+    const c = document.createElement('canvas'); c.width = base.width; c.height = base.height; c.getContext('2d').drawImage(base, 0, 0); curveOn(c, meas);
+    save(await withDpi(await new Promise(res => c.toBlob(res, 'image/png')), 300), `${o.id}-piece-${r.piece}-sticker-fixed.png`);
+    msg.textContent = 'Saved. In Design Space, set its width to match the cut file as usual. This fix was used once and not saved as your printer correction.';
+  });
+  done.addEventListener('click', async () => {
+    done.disabled = true; msg.className = 'mute'; msg.textContent = 'Saving…';
+    try {
+      const u = await (await api(`/api/admin/orders/${o.id}/reports/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: mailIt.checked, message: note.value }) })).json();
+      const i = orders.findIndex(x => x.id === o.id); if (i >= 0) orders[i].openReports = (u.reports || []).filter(x => x.status === 'open').length;
+      showOrder(o.id);
+    } catch (e) { msg.className = 'bad'; msg.textContent = e.message; done.disabled = false; }
+  });
+
+  // load the customer's photo and the sticker as it was printed (original + this device's printer correction)
+  tip.textContent = 'Loading the photo…';
+  Promise.all([
+    api(`/api/admin/orders/${o.id}/reports/${r.id}.jpg`).then(x => x.blob()).then(toCanvas),
+    api(`/api/admin/orders/${o.id}/files/piece-${r.piece}.png`).then(x => x.blob()).then(b => correcting ? correctedPng(b) : b).then(toCanvas),
+  ]).then(([ph, st]) => {
+    photo = ph; base = st; data = ph.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, ph.width, ph.height).data; update();
+  }).catch(e => { tip.className = 'bad'; tip.textContent = 'Could not load the photo: ' + e.message; });
+  return box;
 }
 
 function route() {
