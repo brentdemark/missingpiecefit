@@ -220,7 +220,7 @@ test('orders page lists orders, serves files and moves them through stages', asy
   const tok = auth(idToken());
   const list = await (await call('/api/admin/orders', null, tok)).json();
   assert.equal(list.orders.length, 1);
-  assert.deepEqual({ ...list.orders[0], created: 0 }, { id: j.id, created: 0, stage: 'new', status: 'received', name: 'Pat Smith', email: 'pat@example.com', totalPieces: 3, pieces: 2, place: 'Chaska, MN', note: true });
+  assert.deepEqual({ ...list.orders[0], created: 0 }, { id: j.id, created: 0, stage: 'new', status: 'received', name: 'Pat Smith', email: 'pat@example.com', totalPieces: 3, pieces: 2, place: 'Chaska, MN', note: true, openReports: 0 });
 
   const one = await (await call(`/api/admin/orders/${j.id}`, null, tok)).json();
   assert.equal(one.address.zip, '55318');
@@ -254,5 +254,76 @@ test('unpaid orders cannot be marked made or shipped', async () => {
   const list = await (await call('/api/admin/orders', null, tok)).json();
   assert.equal(list.orders[0].stage, 'awaiting_payment');
   assert.equal((await call(`/api/admin/orders/${j.id}/stage`, { stage: 'made' }, tok)).status, 409);
+  srv.close();
+});
+
+/* ------------------------------------------------------------------ customer order page */
+
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+
+test('customer link shows the order and reports a color problem', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start(adminEnv, w);
+  const j = await (await call('/api/orders', freeBody)).json();
+  const saved = JSON.parse(w.store.get(`orders/${j.id}/order.json`));
+  const key = saved.customerKey;
+  assert.match(key, /^[A-Za-z0-9_-]{24}$/);
+  const thanks = Buffer.from(w.mails[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString();
+  assert.ok(thanks.includes(`https://missingpiece.fit/order.html#${j.id}.${key}`));
+
+  // wrong or missing keys look the same as a missing order
+  for (const b of [{ id: j.id }, { id: j.id, key: 'x'.repeat(24) }, { id: 'MP-000000-AAAAA', key }, { id: '../x', key }])
+    assert.equal((await call('/api/order-status', b)).status, 404, JSON.stringify(b));
+
+  const st = await (await call('/api/order-status', { id: j.id, key })).json();
+  assert.deepEqual(st.pieces, [{ n: 1, qty: 1 }, { n: 2, qty: 2 }]);
+  assert.equal(st.stage, 'new'); assert.equal(st.shipTo, 'Pat Smith, Chaska, MN');
+  assert.equal(st.email, undefined); assert.equal(st.address, undefined); assert.equal(st.customerKey, undefined);
+
+  const stk = await call('/api/order-sticker', { id: j.id, key, piece: 2 });
+  assert.equal(stk.headers.get('content-type'), 'image/png');
+  assert.equal((await call('/api/order-sticker', { id: j.id, key, piece: 3 })).status, 404);
+
+  const bad = [[{ piece: 9, photo: JPG.toString('base64') }, 400], [{ piece: 1, photo: PNG.toString('base64') }, 400], [{ piece: 1 }, 400]];
+  for (const [b, status] of bad) assert.equal((await call('/api/order-report', { id: j.id, key, ...b })).status, status, JSON.stringify(b).slice(0, 60));
+  assert.equal((await call('/api/order-report', { id: j.id, key: 'y'.repeat(24), piece: 1, photo: JPG.toString('base64') })).status, 404);
+
+  const rep = await (await call('/api/order-report', { id: j.id, key, piece: 2, message: 'Sky is too purple', photo: JPG.toString('base64') })).json();
+  assert.equal(rep.reports.length, 1); assert.equal(rep.reports[0].status, 'open'); assert.equal(rep.reports[0].piece, 2);
+  const rid = rep.reports[0].id;
+  assert.deepEqual(w.store.get(`orders/${j.id}/report-${rid}.jpg`), JPG);
+  const note = w.mails[w.mails.length - 1];
+  assert.match(note, new RegExp(`Subject: Color problem: order ${j.id}, piece 2`));
+  assert.match(note, /^Reply-To: pat@example.com/m);
+
+  // orders page sees it, serves the photo, and closes it with an optional email
+  const tok = auth(idToken());
+  const list = await (await call('/api/admin/orders', null, tok)).json();
+  assert.equal(list.orders[0].openReports, 1);
+  const one = await (await call(`/api/admin/orders/${j.id}`, null, tok)).json();
+  assert.equal(one.customerKey, undefined); assert.ok(one.link.endsWith(`${j.id}.${key}`));
+  assert.equal(one.reports[0].message, 'Sky is too purple');
+  const ph = await call(`/api/admin/orders/${j.id}/reports/${rid}.jpg`, null, tok);
+  assert.equal(ph.headers.get('content-type'), 'image/jpeg');
+  assert.equal((await call(`/api/admin/orders/${j.id}/reports/${rid}.jpg`)).status, 401);
+  const n = w.mails.length;
+  const fixed = await (await call(`/api/admin/orders/${j.id}/reports/${rid}`, { email: true, message: 'Reprinted a bit warmer.' }, tok)).json();
+  assert.equal(fixed.reports[0].status, 'fixed'); assert.equal(fixed.reports[0].emailed, true);
+  assert.equal(w.mails.length, n + 1);
+  assert.match(w.mails[n], new RegExp(`Subject: Your corrected piece for order ${j.id} is on its way`));
+  await call(`/api/admin/orders/${j.id}/reports/${rid}`, { email: true }, tok); // already fixed: no second email
+  assert.equal(w.mails.length, n + 1);
+  srv.close();
+});
+
+test('orders placed before customer links get one on demand', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start(adminEnv, w);
+  const j = await (await call('/api/orders', freeBody)).json();
+  const o = JSON.parse(w.store.get(`orders/${j.id}/order.json`)); delete o.customerKey;
+  w.store.set(`orders/${j.id}/order.json`, Buffer.from(JSON.stringify(o)));
+  const tok = auth(idToken());
+  assert.equal((await (await call(`/api/admin/orders/${j.id}`, null, tok)).json()).link, null);
+  const { link } = await (await call(`/api/admin/orders/${j.id}/link`, {}, tok)).json();
+  const key = link.split('.').pop();
+  assert.equal((await call('/api/order-status', { id: j.id, key })).status, 200);
   srv.close();
 });

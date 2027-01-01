@@ -11,12 +11,21 @@
 //   POST /api/feedback        -> emails a feedback message to FEEDBACK_TO (email address optional)
 //   GET  /healthz
 //
+// Customer order page (order.html). Each order has a random customerKey, sent to the customer
+// as part of a private link; requests carry it in the JSON body, never in the URL.
+//   POST /api/order-status   {id, key}                          -> stage, pieces, reports
+//   POST /api/order-sticker  {id, key, piece}                   -> the piece's sticker PNG
+//   POST /api/order-report   {id, key, piece, message, photo}   -> stores a color-problem photo and tells me
+//
 // Orders page (admin.html). Every /api/admin route needs a Google ID token for one of
 // ADMIN_EMAILS, issued to GOOGLE_CLIENT_ID; the token is checked against Google's public keys.
 //   GET  /api/admin/orders                          -> newest orders first, as summaries
 //   GET  /api/admin/orders/:id                      -> one order
 //   GET  /api/admin/orders/:id/files/piece-N.ext    -> a piece file (svg, png or stl)
 //   POST /api/admin/orders/:id/stage  {stage, message} -> new / made / shipped (shipped emails the customer)
+//   GET  /api/admin/orders/:id/reports/:rid.jpg     -> a customer's color-problem photo
+//   POST /api/admin/orders/:id/reports/:rid  {email, message} -> marks it fixed (optionally emails the customer)
+//   POST /api/admin/orders/:id/link                 -> the customer's private order link (made if missing)
 
 'use strict';
 const http = require('http');
@@ -29,6 +38,11 @@ const MAX_FILE = 4 * 1024 * 1024;  // per decoded file
 const ORDER_ID_RE = /^MP-\d{6}-[A-Z0-9]{5}$/;
 const STAGES = ['new', 'made', 'shipped'];
 const MAX_LISTED = 200;
+const MAX_PHOTO = 6 * 1024 * 1024;  // decoded report photo
+const MAX_OPEN_REPORTS = 5;
+const KEY_RE = /^[A-Za-z0-9_-]{22,64}$/;
+const newKey = () => crypto.randomBytes(18).toString('base64url');
+const sameKey = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 function envConfig(env) {
   return {
@@ -47,6 +61,8 @@ function envConfig(env) {
     feedbackPerHour: +(env.FEEDBACK_PER_HOUR || 5),
     serviceAccount: env.SERVICE_ACCOUNT || '',        // optional; read from metadata server if empty
     ordersPerHour: +(env.ORDERS_PER_HOUR || 10),
+    reportsPerHour: +(env.REPORTS_PER_HOUR || 5),
+    lookupsPerHour: +(env.LOOKUPS_PER_HOUR || 120),
     googleClientId: env.GOOGLE_CLIENT_ID || '',       // OAuth web client for the orders page sign-in
     adminEmails: (env.ADMIN_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean),
   };
@@ -67,11 +83,11 @@ function newOrderId(now) {
   return `MP-${ymd}-${r}`;
 }
 
-function b64decode(s, label) {
+function b64decode(s, label, max = MAX_FILE) {
   if (typeof s !== 'string' || !/^[A-Za-z0-9+/=\s]*$/.test(s)) throw new HttpError(400, `${label} is not valid base64`);
   const buf = Buffer.from(s, 'base64');
   if (!buf.length) throw new HttpError(400, `${label} is empty`);
-  if (buf.length > MAX_FILE) throw new HttpError(413, `${label} is too large`);
+  if (buf.length > max) throw new HttpError(413, `${label} is too large`);
   return buf;
 }
 
@@ -309,7 +325,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
   const { gcs, mail, stripe } = makeClients(cfg, fetchFn, now);
   const verifyAdmin = makeIdTokenVerifier(cfg, fetchFn, now);
   const adminOn = !!(cfg.googleClientId && cfg.adminEmails.length);
-  const hits = new Map(), feedbackHits = new Map();
+  const hits = new Map(), feedbackHits = new Map(), lookupHits = new Map(), reportHits = new Map();
 
   function overLimit(map, ip, perHour) {
     const t = now(), list = (map.get(ip) || []).filter(x => t - x < 3600e3);
@@ -335,6 +351,8 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     return files;
   }
 
+  const orderLink = o => `${cfg.siteUrl}/order.html#${o.id}.${o.customerKey}`;
+
   async function emailOrder(order, shipText) {
     const paid = order.status === 'paid';
     const lines = [
@@ -358,7 +376,8 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
       `Thanks for your order! Your order number is ${order.id}.`, '',
       `I'll make ${order.totalPieces === 1 ? 'your piece' : `your ${order.totalPieces} pieces`} and mail ${order.totalPieces === 1 ? 'it' : 'them'} to:`, '', shipText || '', '',
       'It usually takes about a week to make and mail. If anything looks wrong, or you have a question, just reply to this email.', '',
-      `If the colors don't match your puzzle when ${order.totalPieces === 1 ? 'it arrives' : 'they arrive'}, reply to this email with a photo of the piece in the puzzle (and which piece, if you ordered more than one). I'll make you a corrected one.`, '',
+      `Check on your order any time, or report a color problem once it arrives, here:`, orderLink(order), '',
+      `If the colors don't match your puzzle, send a photo of the piece in the puzzle through that link (or reply to this email), and I'll make you a corrected one.`, '',
       'When your piece arrives, a photo of it in the puzzle would be hugely appreciated.', '',
       'Brent', 'Missing Piece Maker', cfg.siteUrl,
     ];
@@ -374,7 +393,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     const v = validateOrder(body, free);
     const id = newOrderId(now());
     const order = {
-      id, created: new Date(now()).toISOString(), status: free ? 'received' : 'awaiting_payment',
+      id, customerKey: newKey(), created: new Date(now()).toISOString(), status: free ? 'received' : 'awaiting_payment',
       email: v.email, name: v.name || '', address: v.address || null, note: v.note, totalPieces: v.totalPieces,
       pieces: v.pieces.map(p => ({ n: p.n, qty: p.qty, info: p.info })),
     };
@@ -453,7 +472,8 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
   function summary(o) {
     const a = o.address || {};
     return { id: o.id, created: o.created, stage: stageOf(o), status: o.status, name: o.name || '', email: o.email,
-      totalPieces: o.totalPieces, pieces: (o.pieces || []).length, place: [a.city, a.state].filter(Boolean).join(', '), note: !!o.note };
+      totalPieces: o.totalPieces, pieces: (o.pieces || []).length, place: [a.city, a.state].filter(Boolean).join(', '), note: !!o.note,
+      openReports: (o.reports || []).filter(r => r.status === 'open').length };
   }
 
   async function adminList() {
@@ -472,7 +492,82 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
 
   async function adminOrder(id) {
     const o = await loadOrder(id);
-    return { ...o, stage: stageOf(o) };
+    const { customerKey, ...rest } = o;
+    return { ...rest, stage: stageOf(o), link: customerKey ? orderLink(o) : null };
+  }
+
+  async function adminLink(id) {
+    const o = await loadOrder(id);
+    if (!o.customerKey) { o.customerKey = newKey(); await gcs.put(`orders/${id}/order.json`, JSON.stringify(o, null, 2), 'application/json'); }
+    return { link: orderLink(o) };
+  }
+
+  async function adminResolve(id, rid, body, who) {
+    const o = await loadOrder(id);
+    const r = (o.reports || []).find(x => x.id === rid);
+    if (!r) throw new HttpError(404, 'No such report.');
+    if (r.status !== 'fixed') {
+      r.status = 'fixed'; r.fixedAt = new Date(now()).toISOString(); r.fixedBy = who;
+      if (body && body.email) {
+        const message = multiLine(body.message, 1000);
+        const text = [
+          `I've made a corrected piece ${r.piece} for your order ${o.id}, and it's in the mail.`, '',
+          message || null, message ? '' : null,
+          'Thanks for sending the photo. If it still isn\u2019t right, use the same link to tell me:', orderLink(o), '',
+          'Brent', 'Missing Piece Maker', cfg.siteUrl,
+        ].filter(x => x != null).join('\n');
+        try { await mail.send({ from: cfg.mailFrom, to: o.email, subject: `Your corrected piece for order ${o.id} is on its way`, text }); r.emailed = true; }
+        catch (e) { log.error('fix email failed', id, e.message); r.emailed = false; }
+      }
+      await gcs.put(`orders/${id}/order.json`, JSON.stringify(o, null, 2), 'application/json');
+    }
+    return adminOrder(id);
+  }
+
+  /* ---- customer order page ---- */
+  async function customerOrder(body, ip) {
+    if (overLimit(lookupHits, ip, cfg.lookupsPerHour)) throw new HttpError(429, 'Too many tries. Please wait a while and try again.');
+    const id = body && body.id, key = body && body.key;
+    if (!ORDER_ID_RE.test(id || '') || !KEY_RE.test(key || '')) throw new HttpError(404, 'That order link doesn\u2019t look right. Please use the link from your email.');
+    const buf = await gcs.get(`orders/${id}/order.json`);
+    const o = buf && JSON.parse(buf.toString('utf8'));
+    if (!o || !o.customerKey || !sameKey(o.customerKey, key)) throw new HttpError(404, 'That order link doesn\u2019t look right. Please use the link from your email.');
+    return o;
+  }
+  function customerView(o) {
+    const a = o.address || {};
+    return { id: o.id, created: o.created, stage: stageOf(o), totalPieces: o.totalPieces,
+      shipTo: [o.name, [a.city, a.state].filter(Boolean).join(', ')].filter(Boolean).join(', '),
+      shippedAt: ((o.history || []).filter(h => h.stage === 'shipped').pop() || {}).at || null,
+      pieces: (o.pieces || []).map(p => ({ n: p.n, qty: p.qty })),
+      reports: (o.reports || []).map(r => ({ id: r.id, at: r.at, piece: r.piece, status: r.status })) };
+  }
+  async function handleReport(body, ip) {
+    if (!body || typeof body !== 'object' || body.website) throw new HttpError(400, 'Bad request');
+    const o = await customerOrder(body, ip);
+    if (overLimit(reportHits, ip, cfg.reportsPerHour)) throw new HttpError(429, 'That\u2019s a lot of reports for one hour. Please try again later, or reply to your order email.');
+    if (o.status === 'awaiting_payment') throw new HttpError(409, 'This order hasn\u2019t been paid yet.');
+    const piece = Math.round(+body.piece);
+    if (!(o.pieces || []).some(p => p.n === piece)) throw new HttpError(400, 'Please choose which piece doesn\u2019t match.');
+    if ((o.reports || []).filter(r => r.status === 'open').length >= MAX_OPEN_REPORTS) throw new HttpError(429, 'There are already several open reports on this order. I\u2019ll be in touch, or reply to your order email.');
+    const photo = b64decode(body.photo, 'Photo', MAX_PHOTO);
+    const jpg = photo[0] === 0xff && photo[1] === 0xd8 && photo[2] === 0xff;
+    if (!jpg) throw new HttpError(400, 'The photo must be a JPEG.');
+    const message = multiLine(body.message, 1500);
+    const rid = 'R' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString('hex').toUpperCase();
+    await gcs.put(`orders/${o.id}/report-${rid}.jpg`, photo, 'image/jpeg');
+    const r = { id: rid, at: new Date(now()).toISOString(), piece, message, status: 'open' };
+    o.reports = [...(o.reports || []), r];
+    await gcs.put(`orders/${o.id}/order.json`, JSON.stringify(o, null, 2), 'application/json');
+    log.info('color report', o.id, rid);
+    const text = [
+      `${o.name || o.email} reported a color problem with piece ${piece} of order ${o.id}.`, '',
+      message ? `They wrote:\n${message}\n` : null,
+      `Open it on the orders page to see the photo and make a corrected sticker: ${cfg.siteUrl}/admin.html#${o.id}`,
+    ].filter(x => x != null).join('\n');
+    try { await mail.send({ from: cfg.mailFrom, to: cfg.ordersTo, replyTo: o.email, subject: `Color problem: order ${o.id}, piece ${piece}`, text }); }
+    catch (e) { log.error('report email failed', o.id, e.message); }
+    return customerView(o);
   }
 
   async function adminStage(id, body, who) {
@@ -483,6 +578,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
     const before = stageOf(o);
     if (before === stage) return { ...o, stage };
     o.stage = stage;
+    if (!o.customerKey) o.customerKey = newKey();
     o.history = [...(o.history || []), { stage, at: new Date(now()).toISOString(), by: who }];
     await gcs.put(`orders/${id}/order.json`, JSON.stringify(o, null, 2), 'application/json');
     log.info('order stage', id, before, '->', stage);
@@ -493,7 +589,7 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
         `Good news: your missing piece order ${o.id} is in the mail!`, '',
         message || null, message ? '' : null,
         `${n === 1 ? 'It' : 'They'} should arrive in a few days.`,
-        `If the colors don't match your puzzle, reply to this email with a photo of the piece in the puzzle and I'll make you a corrected one.`, '',
+        `If the colors don't match your puzzle, send a photo of the piece in the puzzle here, and I'll make you a corrected one:`, orderLink(o), '',
         'Brent', 'Missing Piece Maker', cfg.siteUrl,
       ].filter(x => x != null).join('\n');
       try {
@@ -539,10 +635,23 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
       if (req.method === 'GET' && path === '/healthz') return send(res, 200, { ok: true });
       if (req.method === 'GET' && path === '/api/config') return send(res, 200, { free: cfg.free, maxPieces: MAX_PIECES, maxQty: MAX_QTY, googleClientId: cfg.googleClientId });
+      if (req.method === 'POST' && ['/api/order-status', '/api/order-sticker', '/api/order-report'].includes(path)) {
+        if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');
+        let body; try { body = JSON.parse((await readBody(req)).toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); }
+        const ip = clientIp(req);
+        if (path === '/api/order-report') return send(res, 200, await handleReport(body, ip));
+        const o = await customerOrder(body, ip);
+        if (path === '/api/order-status') return send(res, 200, customerView(o));
+        const n = Math.round(+body.piece);
+        if (!(o.pieces || []).some(p => p.n === n)) throw new HttpError(404, 'No such piece.');
+        const data = await gcs.get(`orders/${o.id}/piece-${n}.png`);
+        if (!data) throw new HttpError(404, 'No such piece.');
+        return sendFile(res, data, 'image/png', `${o.id}-piece-${n}.png`);
+      }
       if (path.startsWith('/api/admin/')) {
         const who = await verifyAdmin(req.headers.authorization);
         if (req.method === 'GET' && path === '/api/admin/orders') return send(res, 200, await adminList());
-        const m = /^\/api\/admin\/orders\/([^/]+)(?:\/(stage|files\/piece-(\d{1,2})\.(svg|png|stl)))?$/.exec(path);
+        const m = /^\/api\/admin\/orders\/([^/]+)(?:\/(stage|link|files\/piece-(\d{1,2})\.(svg|png|stl)|reports\/(R[A-Z0-9]{6,20})(\.jpg)?))?$/.exec(path);
         if (m && ORDER_ID_RE.test(m[1])) {
           const id = m[1];
           if (req.method === 'GET' && !m[2]) return send(res, 200, await adminOrder(id));
@@ -550,6 +659,17 @@ function createApp({ env = process.env, fetch: fetchFn = globalThis.fetch, now =
             const data = await gcs.get(`orders/${id}/piece-${+m[3]}.${m[4]}`);
             if (!data) throw new HttpError(404, 'No such file.');
             return sendFile(res, data, { svg: 'image/svg+xml', png: 'image/png', stl: 'model/stl' }[m[4]], `${id}-piece-${+m[3]}.${m[4]}`);
+          }
+          if (req.method === 'POST' && m[2] === 'link') return send(res, 200, await adminLink(id));
+          if (m[5] && req.method === 'GET' && m[6]) {
+            const data = await gcs.get(`orders/${id}/report-${m[5]}.jpg`);
+            if (!data) throw new HttpError(404, 'No such photo.');
+            return sendFile(res, data, 'image/jpeg', `${id}-report-${m[5]}.jpg`);
+          }
+          if (m[5] && req.method === 'POST' && !m[6]) {
+            let body = {}; const raw = await readBody(req);
+            if (raw.length) { try { body = JSON.parse(raw.toString('utf8')); } catch (e) { throw new HttpError(400, 'Bad JSON'); } }
+            return send(res, 200, await adminResolve(id, m[5], body, who));
           }
           if (req.method === 'POST' && m[2] === 'stage') {
             if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw new HttpError(415, 'Expected JSON');

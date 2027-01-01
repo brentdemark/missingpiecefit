@@ -17,6 +17,7 @@
 <style>
 :root{color-scheme:light dark;--felt:light-dark(#1f5a42,#12372a);--card:light-dark(#ffffff,#18211d);--ink:light-dark(#17201b,#e9efe9);--mute:light-dark(#5a665f,#9fb0a6);--line:light-dark(#dde4df,#2c3a33);--acc:#ffcc2e;--acc-ink:#1d1a05;--bad:light-dark(#b3261e,#ff8a80);--soft:light-dark(#f2f6f3,#1f2b25)}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
 header{color:#f4f8f5;max-width:860px;margin:0 auto;padding:22px max(4vw,14px) 6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header h1{margin:0;font-size:clamp(24px,5vw,32px);font-weight:800;flex:1}
@@ -39,6 +40,10 @@ h3{margin:14px 0 6px;font-size:16px}
 .row:hover,.row:focus-visible{border-color:var(--acc);outline:none}
 .row b{font-weight:700}
 .chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.st-report{background:#ffc9b8;color:#5a1a05}
+.report{margin-top:12px}
+.cmpRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.cmpRow canvas{width:100%;display:block;border-radius:8px;border:1.5px solid var(--line);background:#fff}
 .st-new{background:#ffe08a;color:#3b2f00}.st-made{background:#bcd7ff;color:#0d2a57}.st-shipped{background:#c4e8c9;color:#0f3d17}.st-awaiting_payment{background:#e3e3e3;color:#333}
 .piece{border-top:1.5px solid var(--line);padding-top:12px;margin-top:12px;display:grid;grid-template-columns:120px 1fr;gap:14px}
 .piece img{width:120px;height:120px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px;border:1.5px solid var(--line)}
