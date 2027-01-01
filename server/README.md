@@ -7,7 +7,7 @@ A small backend for missingpiece.fit's "Have it made for you" step. The website 
 1. The site sends the order form plus each piece's files (cut SVG, sticker PNG, STL) to `POST /api/orders`.
 2. The service saves them in a private Cloud Storage bucket under `orders/<order id>/`.
 3. Then it does one of two things, depending on `FREE_ORDERS`:
-   * **Free (beta):** it emails the order with the files attached to orders@missingpiece.fit, and sends the customer a confirmation.
+   * **Free (beta):** it emails orders@missingpiece.fit a short notice linking to the orders page, and sends the customer a confirmation. (Until the orders page is set up, the notice carries the files as attachments instead.)
    * **Paid:** it sends the customer to Stripe Checkout. Stripe collects the address, payment and tax. When payment succeeds, Stripe calls `POST /api/stripe-webhook`, and the service marks the order paid and sends the same two emails.
 
 **What it's built on**
@@ -23,8 +23,9 @@ Deployment is automated. Infrastructure is in [`../infra`](../infra/README.md) a
 
 ## Day to day
 
-* **New orders** arrive at orders@missingpiece.fit with the files attached. Reply to an order email to reply to the customer.
-* **Order records and files** are in the Cloud Console under Cloud Storage > Buckets > `<project>-orders` > `orders/`.
+* **The orders page** is https://missingpiece.fit/admin.html. Sign in with an account in `admin_emails`. It lists orders (To do / Shipped / All), shows each order's address, note and pieces, and downloads the files. The sticker download has the printer correction applied, if step 8 of the site was used in the same browser; "Original sticker" is the file as the customer sent it. Mark orders made, then shipped; shipping emails the customer, with an optional note such as a tracking number.
+* **New orders** also arrive at orders@missingpiece.fit as a short notice with a link. Reply to it to reply to the customer.
+* **Order records and files** are also in the Cloud Console under Cloud Storage > Buckets > `<project>-orders` > `orders/`.
 * **Logs** are under Cloud Run > missingpiece-orders > Logs.
 
 ## Developing

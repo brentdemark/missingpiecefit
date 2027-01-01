@@ -1,7 +1,7 @@
 'use strict';
 // In-memory stand-ins for Google Cloud Storage, metadata server, IAM, OAuth, Gmail and Stripe.
 const assert = require('node:assert');
-function fakeWorld({ checkoutUrl = () => 'https://checkout.stripe.com/c/pay/cs_test_123' } = {}) {
+function fakeWorld({ checkoutUrl = () => 'https://checkout.stripe.com/c/pay/cs_test_123', jwks = { keys: [] } } = {}) {
   const store = new Map(), mails = [], stripeCalls = [];
   const res = (status, body, type = 'application/json') => new Response(typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body), { status, headers: { 'Content-Type': type } });
   async function fetch(url, opts = {}) {
@@ -16,6 +16,13 @@ function fakeWorld({ checkoutUrl = () => 'https://checkout.stripe.com/c/pay/cs_t
       const name = new URL(url).searchParams.get('name');
       store.set(name, Buffer.from(typeof opts.body === 'string' ? opts.body : opts.body));
       return res(200, { name });
+    }
+    if (url === 'https://www.googleapis.com/oauth2/v3/certs') return new Response(JSON.stringify(jwks), { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=20000' } });
+    if (url.startsWith('https://storage.googleapis.com/storage/v1/b/') && /\/o\?/.test(url)) {
+      assert.equal(opts.headers.Authorization, 'Bearer meta-token');
+      const q = new URL(url).searchParams, prefix = q.get('prefix') || '', glob = q.get('matchGlob');
+      const re = glob && new RegExp('^' + glob.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*') + '$');
+      return res(200, { items: [...store.keys()].filter(n => n.startsWith(prefix) && (!re || re.test(n))).map(name => ({ name })) });
     }
     if (url.startsWith('https://storage.googleapis.com/storage/v1/b/')) {
       const name = decodeURIComponent(url.split('/o/')[1].split('?')[0]);

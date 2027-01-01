@@ -70,3 +70,15 @@ variable "order_retention_days" {
   type        = number
   default     = 2557
 }
+
+variable "google_client_id" {
+  description = "OAuth web client id for the orders page sign-in (public, ends in .apps.googleusercontent.com). Empty keeps the orders page off."
+  type        = string
+  default     = ""
+}
+
+variable "admin_emails" {
+  description = "Google accounts allowed on the orders page."
+  type        = list(string)
+  default     = ["brent.demark@integralfunction.com"]
+}

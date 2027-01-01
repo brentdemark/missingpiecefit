@@ -28,7 +28,7 @@ test('config reports mode and sends CORS for the site only', async () => {
   const w = fakeWorld(); const { srv, call } = await start({ ...baseEnv, FREE_ORDERS: 'true' }, w);
   const r = await call('/api/config');
   assert.equal(r.headers.get('access-control-allow-origin'), 'https://missingpiece.fit');
-  assert.deepEqual(await r.json(), { free: true, maxPieces: 10, maxQty: 10 });
+  assert.deepEqual(await r.json(), { free: true, maxPieces: 10, maxQty: 10, googleClientId: '' });
   const r2 = await call('/api/config', null, { Origin: 'https://evil.example' });
   assert.equal(r2.headers.get('access-control-allow-origin'), null);
   srv.close();
@@ -161,5 +161,98 @@ test('feedback: anonymous and with email, validation, rate limit', async () => {
   assert.equal((await call('/api/feedback', { message: 'hello', website: 'spam' })).status, 400);
   assert.equal((await call('/api/feedback', { message: 'third one' })).status, 429);
   assert.equal(w.mails.length, 2);
+  srv.close();
+});
+
+/* ------------------------------------------------------------------ orders page */
+
+const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256', use: 'sig' }] };
+const CLIENT = '123-abc.apps.googleusercontent.com';
+function idToken(over = {}, { kid = 'k1', key = privateKey } = {}) {
+  const t = Math.floor(Date.now() / 1000);
+  const claims = { iss: 'https://accounts.google.com', aud: CLIENT, sub: '1', email: 'brent.demark@integralfunction.com', email_verified: true, iat: t, exp: t + 3600, ...over };
+  const enc = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const data = `${enc({ alg: 'RS256', kid, typ: 'JWT' })}.${enc(claims)}`;
+  return `${data}.${crypto.sign('RSA-SHA256', Buffer.from(data), key).toString('base64url')}`;
+}
+const adminEnv = { ...baseEnv, FREE_ORDERS: 'true', GOOGLE_CLIENT_ID: CLIENT, ADMIN_EMAILS: 'Brent.Demark@integralfunction.com' };
+const auth = tok => ({ Authorization: `Bearer ${tok}` });
+
+test('orders page is off until a client id and admin email are set', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start({ ...baseEnv }, w);
+  assert.equal((await call('/api/admin/orders', null, auth(idToken()))).status, 503);
+  assert.equal((await (await call('/api/config')).json()).googleClientId, '');
+  srv.close();
+});
+
+test('orders page rejects missing, forged, foreign and expired tokens', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start(adminEnv, w);
+  const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
+  const cases = [
+    [{}, 401],
+    [auth('not-a-jwt'), 401],
+    [auth(idToken({}, { key: other })), 401],              // signed by someone else
+    [auth(idToken({}, { kid: 'nope' })), 401],              // unknown key
+    [auth(idToken({ aud: 'someone-else' })), 401],          // token for another app
+    [auth(idToken({ iss: 'https://evil.example' })), 401],
+    [auth(idToken({ exp: Math.floor(Date.now() / 1000) - 10 })), 401],
+    [auth(idToken({ email: 'pat@example.com' })), 403],
+    [auth(idToken({ email_verified: false })), 403],
+  ];
+  for (const [h, status] of cases) assert.equal((await call('/api/admin/orders', null, h)).status, status, JSON.stringify(h).slice(0, 80));
+  const ok = await call('/api/admin/orders', null, auth(idToken()));
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('access-control-allow-headers'), 'Content-Type, Authorization');
+  srv.close();
+});
+
+test('orders page lists orders, serves files and moves them through stages', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start(adminEnv, w);
+  const j = await (await call('/api/orders', freeBody)).json();
+  assert.equal(w.mails.length, 2);
+  assert.doesNotMatch(w.mails[0], /Content-Disposition: attachment/);    // files live on the orders page now
+  const mine = Buffer.from(w.mails[0].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString();
+  assert.match(mine, new RegExp(`https://missingpiece.fit/admin.html#${j.id}`));
+  const thanks = Buffer.from(w.mails[1].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString();
+  assert.match(thanks, /colors don't match your puzzle/);
+
+  const tok = auth(idToken());
+  const list = await (await call('/api/admin/orders', null, tok)).json();
+  assert.equal(list.orders.length, 1);
+  assert.deepEqual({ ...list.orders[0], created: 0 }, { id: j.id, created: 0, stage: 'new', status: 'received', name: 'Pat Smith', email: 'pat@example.com', totalPieces: 3, pieces: 2, place: 'Chaska, MN', note: true });
+
+  const one = await (await call(`/api/admin/orders/${j.id}`, null, tok)).json();
+  assert.equal(one.address.zip, '55318');
+  const f = await call(`/api/admin/orders/${j.id}/files/piece-2.png`, null, tok);
+  assert.equal(f.status, 200); assert.equal(f.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await f.arrayBuffer()), PNG);
+  assert.equal((await call(`/api/admin/orders/${j.id}/files/piece-3.png`, null, tok)).status, 404);
+  assert.equal((await call(`/api/admin/orders/${j.id}/files/order.json`, null, tok)).status, 404);
+  assert.equal((await call('/api/admin/orders/MP-../files/piece-1.png', null, tok)).status, 404);
+
+  assert.equal((await call(`/api/admin/orders/${j.id}/stage`, { stage: 'lost' }, tok)).status, 400);
+  const made = await (await call(`/api/admin/orders/${j.id}/stage`, { stage: 'made' }, tok)).json();
+  assert.equal(made.stage, 'made'); assert.equal(w.mails.length, 2);
+  const shipped = await (await call(`/api/admin/orders/${j.id}/stage`, { stage: 'shipped', message: 'Tracking: 9400 1234' }, tok)).json();
+  assert.equal(shipped.stage, 'shipped'); assert.equal(shipped.shippedEmail, true);
+  assert.equal(w.mails.length, 3);
+  assert.match(w.mails[2], /^To: pat@example.com/m);
+  assert.match(w.mails[2], new RegExp(`Subject: Your missing piece order ${j.id} is on its way`));
+  assert.match(Buffer.from(w.mails[2].split('\r\n\r\n')[1].replace(/\r\n/g, ''), 'base64').toString(), /Tracking: 9400 1234/);
+  await call(`/api/admin/orders/${j.id}/stage`, { stage: 'shipped' }, tok); // again: no second email
+  assert.equal(w.mails.length, 3);
+  const saved = JSON.parse(w.store.get(`orders/${j.id}/order.json`));
+  assert.deepEqual(saved.history.map(h => [h.stage, h.by]), [['made', 'brent.demark@integralfunction.com'], ['shipped', 'brent.demark@integralfunction.com']]);
+  srv.close();
+});
+
+test('unpaid orders cannot be marked made or shipped', async () => {
+  const w = fakeWorld({ jwks }); const { srv, call } = await start({ ...adminEnv, FREE_ORDERS: 'false', STRIPE_SECRET_KEY: 'sk_test', PRICE_ID: 'price_1' }, w);
+  const j = await (await call('/api/orders', { email: 'pat@example.com', pieces: [piece(1)] })).json();
+  const tok = auth(idToken());
+  const list = await (await call('/api/admin/orders', null, tok)).json();
+  assert.equal(list.orders[0].stage, 'awaiting_payment');
+  assert.equal((await call(`/api/admin/orders/${j.id}/stage`, { stage: 'made' }, tok)).status, 409);
   srv.close();
 });

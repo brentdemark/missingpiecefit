@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Orders page for the maker. Only a signed-in admin account gets any data from the API.
+     If the order service URL changes, update connect-src here and API in admin.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src https://accounts.google.com/gsi/; connect-src https://missingpiece-orders-gubueibe6q-uc.a.run.app https://accounts.google.com/gsi/; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1f5a42">
+<title>Orders · Missing Piece Maker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--felt:light-dark(#1f5a42,#12372a);--card:light-dark(#ffffff,#18211d);--ink:light-dark(#17201b,#e9efe9);--mute:light-dark(#5a665f,#9fb0a6);--line:light-dark(#dde4df,#2c3a33);--acc:#ffcc2e;--acc-ink:#1d1a05;--bad:light-dark(#b3261e,#ff8a80);--soft:light-dark(#f2f6f3,#1f2b25)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--felt);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
+header{color:#f4f8f5;max-width:860px;margin:0 auto;padding:22px max(4vw,14px) 6px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:clamp(24px,5vw,32px);font-weight:800;flex:1}
+header a{color:#cfe3d8}
+main{max-width:860px;margin:0 auto;padding:10px max(4vw,12px) 60px;display:grid;gap:14px}
+.card{background:var(--card);border-radius:14px;padding:18px clamp(14px,3vw,22px);box-shadow:0 2px 0 rgba(0,0,0,.18)}
+h2{margin:0 0 10px;font-size:20px}
+h3{margin:14px 0 6px;font-size:16px}
+.mute{color:var(--mute)}
+.bad{color:var(--bad)}
+.btn{min-height:42px;padding:8px 16px;border-radius:10px;border:1.5px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer;font:inherit;font-weight:500;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn.main{background:var(--acc);color:var(--acc-ink);border-color:transparent;font-weight:700}
+.btn:disabled{opacity:.5;cursor:default}
+.btn:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tabs .btn[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:12px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;background:none;color:inherit;font:inherit;text-align:left;width:100%}
+.row:hover,.row:focus-visible{border-color:var(--acc);outline:none}
+.row b{font-weight:700}
+.chip{display:inline-block;padding:1px 10px;border-radius:999px;font-size:13px;font-weight:700;white-space:nowrap}
+.st-new{background:#ffe08a;color:#3b2f00}.st-made{background:#bcd7ff;color:#0d2a57}.st-shipped{background:#c4e8c9;color:#0f3d17}.st-awaiting_payment{background:#e3e3e3;color:#333}
+.piece{border-top:1.5px solid var(--line);padding-top:12px;margin-top:12px;display:grid;grid-template-columns:120px 1fr;gap:14px}
+.piece img{width:120px;height:120px;object-fit:contain;background:repeating-conic-gradient(#eee 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px;border:1.5px solid var(--line)}
+pre{white-space:pre-wrap;font:inherit;margin:0}
+textarea{width:100%;min-height:70px;font:inherit;padding:8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.note{background:var(--soft);border-radius:10px;padding:10px 12px;margin-top:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px}
+@media(max-width:520px){.piece{grid-template-columns:1fr}.piece img{width:100%;height:auto;aspect-ratio:1}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Orders</h1>
+  <span id="who" class="mute" style="color:#cfe3d8"></span>
+  <button class="btn" id="signout" hidden>Sign out</button>
+</header>
+<main>
+  <section class="card" id="gate">
+    <h2>Sign in</h2>
+    <p id="gateMsg" class="mute">Loading…</p>
+    <div id="gsi"></div>
+  </section>
+
+  <section class="card" id="printer" hidden>
+    <p id="printerTxt" style="margin:0"></p>
+  </section>
+
+  <section class="card" id="listCard" hidden>
+    <div class="tabs" role="group" aria-label="Show">
+      <button class="btn" data-f="open" aria-pressed="true">To do</button>
+      <button class="btn" data-f="shipped" aria-pressed="false">Shipped</button>
+      <button class="btn" data-f="all" aria-pressed="false">All</button>
+      <button class="btn" id="refresh" style="margin-left:auto">Refresh</button>
+    </div>
+    <ul class="list" id="list"></ul>
+    <p id="listMsg" class="mute"></p>
+  </section>
+
+  <section class="card" id="detail" hidden></section>
+</main>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="admin.js"></script>
+</body>
+</html>
