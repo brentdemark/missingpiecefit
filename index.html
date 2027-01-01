@@ -6,6 +6,10 @@
      If CONFIG.orderApi changes, update connect-src too. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://missingpiece-orders-gubueibe6q-uc.a.run.app https://cloudflareinsights.com; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#1f5a42">
 <title>Missing Piece Maker</title>
 <meta name="description" content="Lost a puzzle piece? Photograph the gap and make a replacement: a Cricut cut file, a 3D-printable piece and a sticker of the missing picture. Free, and your photos never leave your phone.">
 <meta property="og:title" content="Missing Piece Maker">
@@ -44,12 +48,12 @@ button,input,select{font:inherit}
     <p>Photograph the gap, and get a Cricut cut file, a 3D-printable piece and a sticker of the missing picture. Everything runs on your phone; no photos are uploaded.</p>
   </div>
   <svg viewBox="0 0 120 120" aria-hidden="true">
-    <defs><path id="pc" d="M0 0h14a6 6 0 1 1 12 0h14v14a6 6 0 1 0 0 12v14H26a6 6 0 1 1-12 0H0V26a6 6 0 1 0 0-12z"/></defs>
-    <g transform="translate(14 14)">
-      <use href="#pc" fill="#f3c969"/><use href="#pc" x="40" fill="#e9a94b"/><use href="#pc" y="40" fill="#e07a5f"/>
-      <use href="#pc" x="40" y="40" fill="none" stroke="#ffcc2e" stroke-width="2" stroke-dasharray="4 3"/>
+    <defs><path id="pA" d="M0 0C11.90 0.00 15.30 -0.68 13.94 2.38C11.90 5.78 11.22 10.54 17.00 10.54C22.78 10.54 22.10 5.78 20.06 2.38C18.70 -0.68 22.10 0.00 34.00 0.00C34.00 11.90 34.68 15.30 31.62 13.94C28.22 11.90 23.46 11.22 23.46 17.00C23.46 22.78 28.22 22.10 31.62 20.06C34.68 18.70 34.00 22.10 34.00 34.00C22.10 34.00 18.70 34.68 20.06 31.62C22.10 28.22 22.78 23.46 17.00 23.46C11.22 23.46 11.90 28.22 13.94 31.62C15.30 34.68 11.90 34.00 0.00 34.00C0.00 22.10 0.68 18.70 -2.38 20.06C-5.78 22.10 -10.54 22.78 -10.54 17.00C-10.54 11.22 -5.78 11.90 -2.38 13.94C0.68 15.30 0.00 11.90 0.00 0.00Z"/><path id="pB" d="M0 0C11.90 0.00 15.30 0.68 13.94 -2.38C11.90 -5.78 11.22 -10.54 17.00 -10.54C22.78 -10.54 22.10 -5.78 20.06 -2.38C18.70 0.68 22.10 0.00 34.00 0.00C34.00 11.90 34.68 15.30 31.62 13.94C28.22 11.90 23.46 11.22 23.46 17.00C23.46 22.78 28.22 22.10 31.62 20.06C34.68 18.70 34.00 22.10 34.00 34.00C22.10 34.00 18.70 33.32 20.06 36.38C22.10 39.78 22.78 44.54 17.00 44.54C11.22 44.54 11.90 39.78 13.94 36.38C15.30 33.32 11.90 34.00 0.00 34.00C0.00 22.10 0.68 18.70 -2.38 20.06C-5.78 22.10 -10.54 22.78 -10.54 17.00C-10.54 11.22 -5.78 11.90 -2.38 13.94C0.68 15.30 0.00 11.90 0.00 0.00Z"/><path id="pC" d="M0 0C11.90 0.00 15.30 0.68 13.94 -2.38C11.90 -5.78 11.22 -10.54 17.00 -10.54C22.78 -10.54 22.10 -5.78 20.06 -2.38C18.70 0.68 22.10 0.00 34.00 0.00C34.00 11.90 34.68 15.30 31.62 13.94C28.22 11.90 23.46 11.22 23.46 17.00C23.46 22.78 28.22 22.10 31.62 20.06C34.68 18.70 34.00 22.10 34.00 34.00C22.10 34.00 18.70 33.32 20.06 36.38C22.10 39.78 22.78 44.54 17.00 44.54C11.22 44.54 11.90 39.78 13.94 36.38C15.30 33.32 11.90 34.00 0.00 34.00C0.00 22.10 -0.68 18.70 2.38 20.06C5.78 22.10 10.54 22.78 10.54 17.00C10.54 11.22 5.78 11.90 2.38 13.94C-0.68 15.30 0.00 11.90 0.00 0.00Z"/><path id="pc" d="M0 0C11.90 0.00 15.30 -0.68 13.94 2.38C11.90 5.78 11.22 10.54 17.00 10.54C22.78 10.54 22.10 5.78 20.06 2.38C18.70 -0.68 22.10 0.00 34.00 0.00C34.00 11.90 33.32 15.30 36.38 13.94C39.78 11.90 44.54 11.22 44.54 17.00C44.54 22.78 39.78 22.10 36.38 20.06C33.32 18.70 34.00 22.10 34.00 34.00C22.10 34.00 18.70 34.68 20.06 31.62C22.10 28.22 22.78 23.46 17.00 23.46C11.22 23.46 11.90 28.22 13.94 31.62C15.30 34.68 11.90 34.00 0.00 34.00C0.00 22.10 0.68 18.70 -2.38 20.06C-5.78 22.10 -10.54 22.78 -10.54 17.00C-10.54 11.22 -5.78 11.90 -2.38 13.94C0.68 15.30 0.00 11.90 0.00 0.00Z"/></defs>
+    <g transform="translate(16 16)">
+      <use href="#pA" fill="#f3c969"/><use href="#pB" x="34" fill="#e9a94b"/><use href="#pC" y="34" fill="#e07a5f"/>
+      <use href="#pc" x="34" y="34" fill="none" stroke="#ffcc2e" stroke-width="2" stroke-dasharray="4 3"/>
     </g>
-    <g transform="translate(70 66) rotate(14)"><use href="#pc" fill="#f2f2f2" transform="scale(.9)"/></g>
+    <g transform="translate(87 89) rotate(15) translate(-17 -17)"><use href="#pc" fill="#f2f2f2"/></g>
   </svg>
 </header>
 
