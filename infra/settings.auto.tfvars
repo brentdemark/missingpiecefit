@@ -8,4 +8,4 @@ stripe_shipping_rate_id = "shr_1UsCYzA3n4INJSXwKLteEH5t"
 
 # Orders page sign-in (admin.html). Paste the OAuth client id here once it exists; empty keeps
 # the page off and order emails keep their file attachments.
-google_client_id = ""
+google_client_id = "311414045068-lb3j8hviink049igjcsu65ab5ppcdfni.apps.googleusercontent.com"
