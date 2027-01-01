@@ -3,7 +3,7 @@ terraform {
   required_providers {
     google = {
       source  = "hashicorp/google"
-      version = "~> 6.14"
+      version = "~> 8.12"
     }
   }
   # State lives in a versioned bucket made by bootstrap.sh. The bucket name is passed at init:
