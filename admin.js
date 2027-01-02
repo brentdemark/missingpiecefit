@@ -73,15 +73,33 @@ async function api(path, opts = {}) {
 
 /* ---------- printer correction (the same one step 8 of the site saves on this device) ---------- */
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
-const prof = (() => { const p = readJSON('mp-curve'); return p && p.k && p.g ? p : null; })();
-const sliders = (() => { const c = readJSON('mp-col'); return c && ['cBri', 'cCon', 'cSat', 'cWarm'].some(k => +c[k]) ? c : null; })();
-const correcting = !!(prof || sliders);
+let prof = (() => { const p = readJSON('mp-curve'); return p && p.k && p.g ? p : null; })();
+let sliders = (() => { const c = readJSON('mp-col'); return c && ['cBri', 'cCon', 'cSat', 'cWarm'].some(k => +c[k]) ? c : null; })();
+let correcting = !!(prof || sliders);
+// How much the correction moves a mid-tone, per channel, in percent.
+const midShift = p => [0, 1, 2].map(c => Math.round((Math.min(1, p.k[c] * Math.pow(0.5, p.g[c])) / 0.5 - 1) * 100));
 function showPrinter() {
   $('#printer').hidden = false;
-  $('#printerTxt').textContent = correcting
-    ? `Printer correction is on for this device${prof ? ` (measured from ${prof.n} spot${prof.n > 1 ? 's' : ''})` : ''}${sliders ? ', plus your color sliders' : ''}. "Sticker" downloads have it applied; "Original" is the customer's file as sent.`
-    : 'No printer correction on this device, so stickers download with their original colors. To set one up, do a test print and use step 8 on the main site in this same browser.';
+  const kids = [];
+  if (!correcting) kids.push(el('p', { style: 'margin:0' }, 'No printer correction on this device, so stickers download with their original colors. To set one up, do a test print and use step 8 on the main site in this same browser.'));
+  else {
+    kids.push(el('p', { style: 'margin:0' }, el('b', {}, 'Printer correction is on for this device. '),
+      'Previews show the customer\u2019s original colors. "Sticker for printing" adds the correction, so that file looks shifted on screen on purpose: it\u2019s tuned to print true on your printer.'));
+    if (prof) {
+      const sh = midShift(prof), f = v => (v > 0 ? '+' : '') + v + '%';
+      kids.push(el('p', { class: 'mute', style: 'margin:8px 0 0' }, `Mid-tones: red ${f(sh[0])}, green ${f(sh[1])}, blue ${f(sh[2])} (from ${prof.n} spot${prof.n > 1 ? 's' : ''}).`));
+      if (sh.some(v => Math.abs(v) > 25)) kids.push(el('p', { class: 'bad', style: 'margin:6px 0 0' }, 'That\u2019s a strong shift. If your test prints came out right with it, keep it. If it built up from several test runs in step 8 (each one adds to the last), turn it off and measure once from a fresh test print.'));
+    }
+    if (sliders) kids.push(el('p', { class: 'mute', style: 'margin:6px 0 0' }, 'Your color sliders from step 7 are applied too.'));
+    kids.push(el('div', { class: 'btns' }, el('button', { class: 'btn', onclick: () => {
+      if (!confirmOff()) return;
+      try { localStorage.removeItem('mp-curve'); localStorage.removeItem('mp-col'); } catch (e) {}
+      prof = null; sliders = null; correcting = false; showPrinter(); if (current) showOrder(current.id);
+    } }, 'Turn off printer correction on this device')));
+  }
+  $('#printerTxt').replaceChildren(...kids);
 }
+function confirmOff() { return window.confirm('Turn off the printer correction (and color sliders) saved in this browser? You can measure a new one in step 8.'); }
 function applyCorrection(cv) {
   const x = cv.getContext('2d', { willReadFrequently: true }), id = x.getImageData(0, 0, cv.width, cv.height), d = id.data;
   const L = prof ? [0, 1, 2].map(ch => { const t = new Uint8ClampedArray(256); for (let i = 0; i < 256; i++) t[i] = Math.round(255 * Math.min(1, prof.k[ch] * Math.pow(i / 255, prof.g[ch]))); return t; }) : null;
@@ -182,12 +200,12 @@ async function showOrder(id) {
     ...(o.reports || []).slice().reverse().map(r => reportBox(o, r)),
     ...(o.pieces || []).map(p => {
       const img = el('img', { alt: `Sticker for piece ${p.n}` });
-      api(`/api/admin/orders/${o.id}/files/piece-${p.n}.png`).then(r => r.blob()).then(b => correcting ? correctedPng(b) : b).then(b => { img.src = URL.createObjectURL(b); }).catch(() => { img.alt = 'Preview unavailable'; });
+      api(`/api/admin/orders/${o.id}/files/piece-${p.n}.png`).then(r => r.blob()).then(b => { img.src = URL.createObjectURL(b); }).catch(() => { img.alt = 'Preview unavailable'; });
       return el('div', { class: 'piece' }, img, el('div', {},
         el('h3', { style: 'margin-top:0' }, `Piece ${p.n}`, p.qty > 1 ? ` · make ${p.qty}` : ''),
         p.info ? el('pre', { class: 'mute' }, p.info) : null,
         el('div', { class: 'btns' },
-          el('button', { class: 'btn main', onclick: () => run(() => download(o, p.n, 'png', correcting), 'Preparing sticker') }, 'Sticker'),
+          el('button', { class: 'btn main', onclick: () => run(() => download(o, p.n, 'png', correcting), 'Preparing sticker') }, correcting ? 'Sticker for printing' : 'Sticker'),
           el('button', { class: 'btn', onclick: () => run(() => download(o, p.n, 'svg'), 'Downloading') }, 'Cut file'),
           el('button', { class: 'btn', onclick: () => run(() => download(o, p.n, 'stl'), 'Downloading') }, '3D file'),
           correcting ? el('button', { class: 'btn', onclick: () => run(() => download(o, p.n, 'png', false), 'Downloading') }, 'Original sticker') : null,
@@ -250,7 +268,7 @@ function reportBox(o, r) {
   const tip = el('p', { style: 'margin:8px 0 4px' });
   const cv = el('canvas', { class: 'shot', style: 'width:100%;border-radius:8px;cursor:crosshair;touch-action:manipulation' });
   const before = el('canvas', { class: 'cmp' }), after = el('canvas', { class: 'cmp' });
-  const cmp = el('div', { class: 'cmpRow', hidden: true }, el('div', {}, el('span', { class: 'mute' }, 'As printed'), before), el('div', {}, el('span', { class: 'mute' }, 'Corrected'), after));
+  const cmp = el('div', { class: 'cmpRow', hidden: true }, el('div', {}, el('span', { class: 'mute' }, 'As you printed it'), before), el('div', {}, el('span', { class: 'mute' }, 'Corrected'), after));
   const msg = el('p', { class: 'mute', 'aria-live': 'polite' });
   const dl = el('button', { class: 'btn main', disabled: true }, 'Download corrected sticker');
   const mailIt = el('input', { type: 'checkbox', id: 'mail-' + r.id, checked: true });
