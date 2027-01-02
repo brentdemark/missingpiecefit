@@ -205,8 +205,8 @@ footer{color:#cfe3d8;text-align:center;font-size:14px;padding:0 16px 30px}
         <p>Smooth fill blends the colors around the hole into a soft gradient. Good for plain areas, but blurry anywhere with detail.</p>
       </div>
       <div id="boxBox">
-        <p>Box art copies the real picture, so it gives the closest match, especially for faces, lettering or patterns. Upload a photo or scan of the box picture. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
-        <div class="btns"><span class="btn file">Choose box picture<input id="boxIn" type="file" accept="image/*"></span></div>
+        <p>Box art copies the real picture, so it gives the closest match, especially for faces, lettering or patterns. Take a photo of the picture on the box (straight on, in good light, no glare), or choose one you already have. Then tap the <b>same two spots</b> in both pictures: two sharp details on either side of the hole, as far apart as you can find.</p>
+        <div class="btns"><span class="btn main file">Take photo of the box<input id="boxIn" type="file" accept="image/*" capture="environment"></span><span class="btn file">Choose photo<input id="boxPick" type="file" accept="image/*"></span></div>
         <div class="row" id="pairRow" hidden>
           <div><p class="hint" id="hp">Your puzzle: tap spot A, then B</p><canvas class="view" id="cvP"></canvas></div>
           <div><p class="hint" id="hb">Box picture: tap spot A, then B</p><canvas class="view" id="cvB"></canvas></div>
@@ -717,7 +717,7 @@ async function textureFill(job){
 /* ---------- picture source ---------- */
 function setMode(m){S.mode=m;for(const[id,v]of[['#modeBox','box'],['#modeAuto','auto'],['#modeTex','tex']])$(id).setAttribute('aria-pressed',m===v);$('#boxBox').hidden=m!=='box';$('#autoBox').hidden=m!=='auto';$('#texBox').hidden=m!=='tex';if(m==='box'&&S.hole)drawPair();if(m==='tex'&&S.hole&&!S.tex)msg('#m5','Texture fill is working\u2026');drawPreview()}
 $('#modeBox').addEventListener('click',()=>setMode('box'));$('#modeAuto').addEventListener('click',()=>setMode('auto'));$('#modeTex').addEventListener('click',()=>setMode('tex'));
-$('#boxIn').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{S.box=await loadImg(f,3000);S.bp=[];S.pp=[];S.sim=null;S.nud={dx:0,dy:0,rot:0,sc:1};$('#pairRow').hidden=false;$('#alignBox').hidden=true;drawPair();msg('#m5','')}catch(err){msg('#m5',err.message,true)}e.target.value=''});
+['#boxIn','#boxPick'].forEach(id=>$(id).addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{S.box=await loadImg(f,3000);S.bp=[];S.pp=[];S.sim=null;S.nud={dx:0,dy:0,rot:0,sc:1};$('#pairRow').hidden=false;$('#alignBox').hidden=true;drawPair();msg('#m5','')}catch(err){msg('#m5',err.message,true)}e.target.value=''}));
 const cvP=$('#cvP'),cvB=$('#cvB');
 function pairFrame(){return detailFrame(22)}
 function mark(x,p,i,r){x.lineWidth=Math.max(2,r/4);x.strokeStyle='#ffcc2e';x.beginPath();x.arc(p[0],p[1],r,0,7);x.stroke();x.font=`700 ${r*1.5}px Rubik,sans-serif`;x.fillStyle='#ffcc2e';x.strokeStyle='#000';x.lineWidth=r/4;const t='AB'[i];x.strokeText(t,p[0]+r*1.1,p[1]-r*.8);x.fillText(t,p[0]+r*1.1,p[1]-r*.8)}
